@@ -20,7 +20,7 @@ testing, **no App Store / Play Store / cloud publishing**.
 | 1 | Role, inspect existing project, preserve brand/workflows | Implemented | `legacy-prototype/` preserved; `docs/architecture/phase1-audit-and-migration.md` |
 | 2 | Vision: Nepal tea farmers, 12 platform goals | Partial | Core goals in app; field validation deferred (Phase 10) |
 | 3A | Web: Next.js App Router, TS, Tailwind, responsive desktop layout, PWA | Implemented / Partial PWA | `apps/web/`; PWA polish partial |
-| 3B | Android: Expo, camera, push, secure storage, offline, location consent | Partial | `apps/mobile/`; Phase-2 parity screens (assistant/learning/community/marketplace/expert) implemented, mobile typecheck passed (parent-verified 23 Dec); Phase-3 learning progress + analytics parent-verified 23 Dec (backend 23 tests, i18n 458, live progress 20%); Phase-4 disease library + seasonal calendar parent-verified 23 Dec (backend 27 tests, i18n 529, live disease library/calendar); Phase-5 finance + harvest parent-verified 23 Dec (backend 33 tests, i18n 564, live finance/harvest/backup/headers); Phase-6 avatar + weather forecast parent-verified 23 Dec (backend 39 tests, i18n 568, live avatar/forecast-not-configured); Phase-7 task repeat + expert queue added, **Partial until parent verifies**; push + real-device validation not done (Expo Go local) |
+| 3B | Android: Expo, camera, push, secure storage, offline, location consent | Partial | `apps/mobile/`; Phase-2 parity screens (assistant/learning/community/marketplace/expert) implemented, mobile typecheck passed (parent-verified 23 Dec); Phase-3 learning progress + analytics parent-verified 23 Dec (backend 23 tests, i18n 458, live progress 20%); Phase-4 disease library + seasonal calendar parent-verified 23 Dec (backend 27 tests, i18n 529, live disease library/calendar); Phase-5 finance + harvest parent-verified 23 Dec (backend 33 tests, i18n 564, live finance/harvest/backup/headers); Phase-6 avatar + weather forecast parent-verified 23 Dec (backend 39 tests, i18n 568, live avatar/forecast-not-configured); Phase-7 task repeat + expert queue parent-verified 23 Dec (backend 44 tests, i18n 591, live repeat/ICS/calibration/queue); push + real-device validation not done (Expo Go local) |
 | 3C | iOS: sizes, camera/library, Keychain, push, offline | Partial | Same Expo codebase; no iOS device/build test in this environment |
 | 4 | FastAPI modular monolith, Postgres/PostGIS, SQLAlchemy/Alembic, MQTT, Redis, Celery, WS/SSE, S3 | Partial | FastAPI + SQLAlchemy implemented; Postgres/PostGIS/Redis/MQTT as Docker config (untested, no Docker here); Celery/S3/WS deferred for local scope |
 | 5 | Normalised DB, UUIDs, indexes, UTC, history never overwritten, seed, backup | Partial | Models + seed; backup/restore documented, restore test is user's local step |
@@ -38,7 +38,7 @@ testing, **no App Store / Play Store / cloud publishing**.
 | 17 | Admin panel incl. translations, crop rules, audit | Implemented / Partial | Admin panel + stats + seeded local admin parent-verified live (admin stats returned); crop-rule editing remains Partial |
 | 18 | Comprehensive testing + CI + real evidence | Partial | API tests, i18n check, web build, CI workflow; mobile/AI/IoT physical tests deferred; see test plan |
 | 19 | Docker deployment, env templates, health, backup, CI/CD | Partial / Documented | Compose + Dockerfiles + docs; **not run here (no Docker)**; local run is primary |
-| 20 | Analytics/reporting, PDF/CSV export, data gaps | Partial | Dashboard/analytics slices; Phase-3 analytics + CSV/PDF report export parent-verified 23 Dec (live summary, PDF `%PDF-1.4`, CSV); seasonal calendar parent-verified Phase 4 (backend 27 tests, i18n 529, live December calendar); finance/harvest records are Phase 5, **Partial until parent verifies** |
+| 20 | Analytics/reporting, PDF/CSV export, data gaps | Partial | Dashboard/analytics slices; Phase-3 analytics + CSV/PDF report export parent-verified 23 Dec (live summary, PDF `%PDF-1.4`, CSV); seasonal calendar parent-verified Phase 4 (backend 27 tests, i18n 529, live December calendar); finance/harvest records parent-verified Phase 5 (backend 33 tests, live balance/harvest) |
 | 21 | Migration mapping per existing function | Implemented | Phase 1 audit/migration doc |
 | 22 | Monorepo structure | Implemented | `apps/ services/ firmware/ packages/ infrastructure/ datasets/ docs/` |
 | 23 | Execution rules: no fake IoT/AI/science, no hardcoded text/secrets, honest reporting | Implemented as policy | STATUS.md + this file; simulated/not-configured labelling in app |
@@ -64,7 +64,7 @@ testing, **no App Store / Play Store / cloud publishing**.
 | 11 | Business/product strategy | Documented-only | Plan with labelled assumptions; no revenue/adoption claims |
 | 12 | Operations/maintenance/AI improvement | Documented-only | Maintenance/monitoring plan; nothing in production to operate |
 | 13 | Scope freeze / MVP gates | Implemented as policy | MVP = local runnable core; gates recorded in STATUS.md |
-| 14 | Settings/account/personalisation/UX module | Partial | Language/theme/profile + Phase-2 TOTP 2FA (test-verified); sessions/quiet-hours and other settings-centre items remain future work |
+| 14 | Settings/account/personalisation/UX module | Partial | Language/theme/profile + Phase-2 TOTP 2FA (test-verified); sessions, quiet hours, 2FA, backup/restore implemented and verified in later phases |
 | 15 | Onboarding/UX additions in prompt tail | Partial | Onboarding/auth flows in apps; remaining UX items tracked as future work |
 
 ## Phase-2 additions (23 Dec 2026, parent-verified)
@@ -153,20 +153,41 @@ audit CSV export, avatar upload.
 | Admin audit CSV + offline queue (web) | Implemented | Live audit export; web offline task queue |
 | Dissertation evidence pack | Documented | `docs/DISSERTATION_EVIDENCE_PACK.md` outline only, no dissertation writing |
 
-## Phase-7 additions (23 Dec 2026, in progress in parallel)
+## Phase-7 additions (23 Dec 2026, parent-verified)
 
-Recorded conservatively as **Partial** until parent integration verifies.
+Parent integration evidence: backend pytest **44 passed**, i18n **591
+keys** en/ne/hi, web+mobile typecheck + web build passed; live task
+repeat created 3 weekly copies, ICS export contained 5 events,
+calibration offset `-0.35` computed, expert queue endpoint responded.
 
-| Feature | Status | What remains to verify |
+| Feature | Status | Evidence / remaining gap |
 |---|---|---|
-| Task repeat (mobile) | Partial | ↻ button copies task due +7 days (backend `/tasks/{id}/repeat` if present, else create-copy, offline queue fallback); typecheck passed; parent to verify against phase-7 backend |
-| Expert queue (mobile) | Partial | Expert/admin roles see all requests (open first) with reply + in-progress/closed controls via PATCH; farmers see replies; parent to verify role flow live |
+| Recurring tasks + ICS export | Implemented | Live 3 weekly copies; ICS 5 events; web/mobile repeat controls |
+| Backup restore | Implemented | Backend tests; duplicate skipping; user/secret fields ignored |
+| Sensor calibration records | Implemented | Live offset `-0.35`; owner-only backend tests |
+| Expert queue + assignment | Implemented | Live queue endpoint; assign/reply/status and mobile expert view |
+| Verified-diagnosis CSV export | Implemented | Expert/admin only; metadata only, no image bytes |
+
+## Final local acceptance and external blockers
+
+See [FINAL_ACCEPTANCE_CHECKLIST.md](FINAL_ACCEPTANCE_CHECKLIST.md) for the
+master-prompt criterion-by-criterion sign-off boundary and
+[security/SECURITY_CHECKLIST.md](security/SECURITY_CHECKLIST.md) for
+deployment security actions. Implemented locally does not mean externally
+validated. The following remain external-blocked or manual: physical
+ESP32/sensor and MQTT field validation; App Store/Play Store/cloud
+publishing; live weather call with the user's provider key; Nepal field
+validation and commercial licence review for the leaf model; independent
+penetration test; production database/TLS/secrets/monitoring; real-device
+testing; payment provider; farmer pilot/usability results; dissertation
+authorship; business launch and production operations.
 
 ## Explicit non-claims
 
 - No physical sensor, ESP32, MQTT broker, Docker stack, farmer pilot,
-  usability study, penetration test, load test, cloud deployment or store
-  publication was completed in this delivery. Live weather is only
+  usability study, independent penetration test, production load test,
+  cloud deployment or store publication was completed in this delivery.
+  A small local load smoke run (20/20 HTTP 200) is not a production load test. Live weather is only
   claimed once a real-key call is verified; the trained model is claimed
   only with the §8 caveats (augmented-dataset leakage risk, CC BY-NC,
   no Nepal validation).

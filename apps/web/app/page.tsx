@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * KrishiSathi web dashboard (local-first development build).
+ * Chiya Sathi web dashboard (local-first development build).
  * - All user-facing strings come from @chiya/i18n via t(); no hardcoded UI text.
  * - Auth token is kept in sessionStorage for local development only.
  *   In production this must move to httpOnly, Secure, SameSite cookies issued
@@ -19,7 +19,7 @@ import type {
   AnalyticsSummary, LearningProgress, AuthSession,
   DiseaseEntry, ManureCalculateResult, FarmAlertCheck, SeasonalCalendar,
   FinanceEntry, FinanceSummary, HarvestEntry, HarvestSummary, SoilImportResult,
-  SearchType, Role, DeviceCalibration,
+  SearchType, Role, DeviceCalibration, FarmMember, FarmMemberRole,
 } from "@chiya/shared-types";
 import {
   validateEmail, validatePassword, validatePh, validateRequired,
@@ -54,7 +54,7 @@ const defaultPrefs: Prefs = {
 };
 interface PendingTask { localId: string; title: string; priority: string; due_date?: string; farm_id?: string }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const CROPS = ["tea", "cardamom", "coffee", "ginger", "maize", "rice", "vegetables"];
 const METRIC_KEYS: Record<string, string> = {
   soil_moisture: "sensor.soil_moisture", soil_temperature: "sensor.soil_temperature",
@@ -92,6 +92,25 @@ const NAV: { id: Section; key: string; icon: string }[] = [
 ];
 const ADMIN_ROLES = ["platform_administrator", "agricultural_administrator", "platform_admin", "agri_admin"];
 const EXPERT_ROLES = ["agricultural_expert", "expert", ...ADMIN_ROLES];
+const ALL_SECTIONS = NAV.map((n) => n.id);
+const ROLE_SECTIONS: Record<string, Section[]> = {
+  farmer: ALL_SECTIONS.filter((x) => x !== "admin"),
+  farm_manager: ALL_SECTIONS.filter((x) => x !== "admin"),
+  agricultural_expert: ["dashboard", "farms", "scan", "soil", "weather", "assistant",
+    "expert", "community", "learning", "diseases", "calendar", "notifications",
+    "activity", "settings"],
+  expert: ["dashboard", "farms", "scan", "soil", "weather", "assistant",
+    "expert", "community", "learning", "diseases", "calendar", "notifications",
+    "activity", "settings"],
+  iot_administrator: ["dashboard", "farms", "sensors", "weather", "analytics",
+    "notifications", "activity", "settings"],
+  iot_admin: ["dashboard", "farms", "sensors", "weather", "analytics",
+    "notifications", "activity", "settings"],
+  agricultural_administrator: ALL_SECTIONS,
+  agri_admin: ALL_SECTIONS,
+  platform_administrator: ALL_SECTIONS,
+  platform_admin: ALL_SECTIONS,
+};
 const TOUR_KEYS = [
   "onboarding.welcome_text", "onboarding.farms_text", "onboarding.scan_text",
   "onboarding.sensors_text", "onboarding.soil_text",
@@ -109,7 +128,6 @@ function download(filename: string, content: string, type: string) {
 const numOrUndef = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
 export default function Home() {
-  const [hydrated, setHydrated] = useState(false);
   const [locale, setLocale] = useState<Locale>("en");
   const t = useMemo(() => createTranslator(locale), [locale]);
   const [section, setSection] = useState<Section>("dashboard");
@@ -178,10 +196,6 @@ export default function Home() {
   }, [api]);
 
   useEffect(() => {
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
     document.documentElement.lang = locale;
     localStorage.setItem("chiya-language", locale);
   }, [locale]);
@@ -248,8 +262,10 @@ export default function Home() {
     api.recommendations(selectedFarmId).then((r) => setRecommendations(Array.isArray(r) ? r : [])).catch(() => setRecommendations([]));
   }, [api, selectedFarmId, section]);
 
-  const maybeTour = () => {
-    if (!localStorage.getItem("chiya-tour-done")) setTourStep(0);
+  const tourKey = (u?: User | null) =>
+    `chiya-tour-done-${u?.id ?? u?.email ?? "demo"}`;
+  const maybeTour = (u?: User | null) => {
+    if (!localStorage.getItem(tourKey(u))) setTourStep(0);
   };
   const fail = (err: unknown) => {
     setError(err instanceof ApiError && err.status === 0 ? t("common.api_unreachable") : t("common.error"));
@@ -296,7 +312,7 @@ export default function Home() {
       sessionStorage.setItem("chiya-token", res.access_token);
       setUser(res.user); setDemo(false); setApiDown(false);
       if (isLocale(res.user.language)) setLocale(res.user.language);
-      maybeTour();
+      maybeTour(res.user);
     } catch (err) { fail(err); } finally { setLoading(false); }
   };
   const logout = () => {
@@ -314,8 +330,6 @@ export default function Home() {
       </select>
     </div>
   );
-
-  if (!hydrated) return null;
 
   if (!entered) {
     return (
@@ -389,7 +403,10 @@ export default function Home() {
   /* ---------- shared bits ---------- */
   const selectedFarm = farms.find((f) => f.id === selectedFarmId);
   const isAdmin = Boolean(user && ADMIN_ROLES.includes(user.role));
-  const visibleNav = NAV.filter((item) => item.id !== "admin" || isAdmin);
+  const allowedSections = user
+    ? ROLE_SECTIONS[user.role] ?? ALL_SECTIONS.filter((x) => x !== "admin")
+    : ALL_SECTIONS.filter((x) => x !== "admin");
+  const visibleNav = NAV.filter((item) => allowedSections.includes(item.id));
   const farmSelect = (id: string) => (
     <div className="field">
       <label htmlFor={id}>{t("farm.select_farm")}</label>
@@ -440,7 +457,7 @@ export default function Home() {
       <section className="card" aria-label={t("dashboard.quick_tools")}>
         <h3 className="text-xl font-bold">{t("dashboard.quick_tools")}</h3>
         <div className="mt-3 flex flex-wrap gap-2">
-          {(["farms", "scan", "sensors", "soil", "tasks", "weather", "diseases", "calendar", "tools"] as Section[]).map((s) => (
+          {(["farms", "scan", "sensors", "soil", "tasks", "weather", "diseases", "calendar", "tools"] as Section[]).filter((s) => allowedSections.includes(s)).map((s) => (
             <button key={s} type="button" className="btn btn-soft" onClick={() => setSection(s)}>
               {t(NAV.find((n) => n.id === s)?.key ?? "nav.dashboard")}
             </button>
@@ -491,7 +508,7 @@ export default function Home() {
   const renderFarms = () => <FarmsSection t={t} api={api} farms={farms} plots={plots}
     selectedFarmId={selectedFarmId} setSelectedFarmId={setSelectedFarmId}
     reload={loadAll} setError={setError} setMessage={setMessage} fail={fail}
-    setConfirmAction={setConfirmAction} fmtNum={fmtNum} demo={demo} />;
+    setConfirmAction={setConfirmAction} fmtNum={fmtNum} demo={demo} user={user} />;
 
   const renderScan = () => <ScanSection t={t} api={api} farms={farms} plots={plots}
     selectedFarmId={selectedFarmId} setSelectedFarmId={setSelectedFarmId}
@@ -587,6 +604,7 @@ export default function Home() {
     setError={setError} fail={fail} fmtNum={fmtNum} />;
 
   const renderSection = () => {
+    if (!allowedSections.includes(section) && section !== "search") return renderDashboard();
     switch (section) {
       case "dashboard": return renderDashboard();
       case "farms": return renderFarms();
@@ -770,11 +788,11 @@ export default function Home() {
               {tourStep > 0 && <button type="button" className="btn btn-soft"
                 onClick={() => setTourStep(tourStep - 1)}>{t("common.back")}</button>}
               <button type="button" className="btn btn-soft" onClick={() => {
-                localStorage.setItem("chiya-tour-done", "1"); setTourStep(null);
+                localStorage.setItem(tourKey(user), "1"); setTourStep(null);
               }}>{t("common.skip")}</button>
               <button type="button" className="btn" autoFocus onClick={() => {
                 if (tourStep >= TOUR_KEYS.length - 1) {
-                  localStorage.setItem("chiya-tour-done", "1"); setTourStep(null);
+                  localStorage.setItem(tourKey(user), "1"); setTourStep(null);
                 } else setTourStep(tourStep + 1);
               }}>{tourStep >= TOUR_KEYS.length - 1 ? t("onboarding.get_started") : t("common.next")}</button>
             </div>
@@ -892,9 +910,18 @@ function FarmsSection(props: {
   setSelectedFarmId: (id: string) => void; reload: () => Promise<void>;
   setError: (s: string) => void; setMessage: (s: string) => void; fail: Fail;
   setConfirmAction: (a: null | { textKey: string; run: () => void }) => void;
-  fmtNum: (n: number) => string; demo: boolean;
+  fmtNum: (n: number) => string; demo: boolean; user?: User | null;
 }) {
   const { t, api } = props;
+  const [members, setMembers] = useState<FarmMember[] | null>(null);
+  const [memberForm, setMemberForm] = useState({ email: "", role: "viewer" as FarmMemberRole });
+  const [memberBusy, setMemberBusy] = useState(false);
+  const loadMembers = useCallback(async () => {
+    if (!props.selectedFarmId) { setMembers(null); return; }
+    try { setMembers(await api.listFarmMembers(props.selectedFarmId)); }
+    catch { setMembers([]); }
+  }, [api, props.selectedFarmId]);
+  useEffect(() => { void loadMembers(); }, [loadMembers]);
   const [farmForm, setFarmForm] = useState({ name: "", location: "", district: "", area_ha: "", latitude: "", longitude: "" });
   const [plotForm, setPlotForm] = useState({ name: "", area_ha: "", crop: "tea", planting_date: "" });
   const [query, setQuery] = useState("");
@@ -967,6 +994,60 @@ function FarmsSection(props: {
           )}
         </div>
       </div>
+
+      <section className="card" aria-label={t("farm.members")}>
+        <h3 className="text-xl font-bold">👥 {t("farm.members")}</h3>
+        <p className="muted mt-1 text-sm">{t("farm.members_note")}</p>
+        {!props.selectedFarmId ? <p className="muted mt-3">{t("farm.select_farm_members")}</p> : (<>
+          {members === null ? <p className="muted mt-3">{t("common.loading")}</p>
+            : members.length === 0 ? <p className="muted mt-3">{t("farm.no_members")}</p>
+            : <ul className="mt-3 space-y-2">{members.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-2 rounded-2xl border p-3"
+                  style={{ borderColor: "var(--line)" }}>
+                  <span className="font-semibold">
+                    {m.name ?? ([m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || m.user_id)}
+                  </span>
+                  {m.email && <span className="muted text-sm">{m.email}</span>}
+                  <span className="pill">{t(`role.${m.role}`)}</span>
+                  <span className="flex-1" />
+                  <button type="button" className="btn btn-soft"
+                    aria-label={`${t("farm.remove_member")} ${m.email ?? m.id}`}
+                    onClick={() => props.setConfirmAction({
+                      textKey: "farm.remove_member_confirm",
+                      run: () => {
+                        api.removeFarmMember(props.selectedFarmId, m.id)
+                          .then(() => { props.setMessage(t("common.success_saved")); void loadMembers(); })
+                          .catch(props.fail);
+                      },
+                    })}>{t("farm.remove_member")}</button>
+                </li>))}</ul>}
+          <form className="mt-4 grid gap-3 sm:grid-cols-3" onSubmit={async (e) => {
+            e.preventDefault(); props.setError("");
+            if (validateEmail(memberForm.email)) { props.setError(t("common.error")); return; }
+            setMemberBusy(true);
+            try {
+              await api.addFarmMember(props.selectedFarmId, memberForm.email.trim(), memberForm.role);
+              setMemberForm({ email: "", role: "viewer" });
+              props.setMessage(t("common.success_saved")); void loadMembers();
+            } catch (err) { props.fail(err); } finally { setMemberBusy(false); }
+          }}>
+            <div className="field"><label htmlFor="member-email">{t("farm.member_email")}</label>
+              <input id="member-email" className="input" type="email" required value={memberForm.email}
+                onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} /></div>
+            <div className="field"><label htmlFor="member-role">{t("farm.member_role")}</label>
+              <select id="member-role" className="input" value={memberForm.role}
+                onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value as FarmMemberRole })}>
+                <option value="farm_manager">{t("role.farm_manager")}</option>
+                <option value="viewer">{t("role.viewer")}</option>
+              </select></div>
+            <div className="flex items-end pb-4">
+              <button type="submit" className="btn" disabled={memberBusy}>
+                {memberBusy ? t("common.loading") : t("farm.invite_member")}
+              </button>
+            </div>
+          </form>
+        </>)}
+      </section>
 
       {props.selectedFarmId && (
         <section className="card" aria-label={t("farm.plots")}>
@@ -2806,7 +2887,7 @@ function SettingsSection(props: {
           </div>
           {props.user && (
             <p className="muted mt-1 text-sm">
-              {props.user.email} · {t("profile.role")}: {props.user.role}
+              {props.user.email} · {t("profile.role")}: {t(`role.${props.user.role}`)}
               {props.user.created_at ? ` · ${t("profile.member_since")}: ${props.fmtDate(props.user.created_at)}` : ""}
             </p>
           )}
@@ -2824,6 +2905,38 @@ function SettingsSection(props: {
               onChange={(e) => setProfile({ ...profile, district: e.target.value })} /></div>
           <button type="submit" className="btn">{t("common.save")}</button>
         </form>
+
+        <section className="card" aria-label={t("settings.completeness")}>
+          <h3 className="text-xl font-bold">{t("settings.completeness")}</h3>
+          <p className="muted mt-1 text-sm">{t("settings.completeness_note")}</p>
+          {(() => {
+            const checks: [string, boolean][] = [
+              ["auth.first_name", Boolean(profile.first_name.trim())],
+              ["auth.last_name", Boolean(profile.last_name.trim())],
+              ["auth.email", Boolean(props.user?.email)],
+              ["auth.phone", Boolean(profile.phone.trim())],
+              ["auth.district", Boolean(profile.district.trim())],
+              ["profile.avatar", Boolean(props.user?.avatar_url ?? props.user?.avatar_path)],
+              ["settings.language", Boolean(props.locale)],
+              ["settings.two_factor", totpEnabled],
+            ];
+            const done = checks.filter(([, ok]) => ok).length;
+            const percent = Math.round((done / checks.length) * 100);
+            return (<>
+              <p className="mt-3 text-2xl font-extrabold">{percent}%</p>
+              <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}
+                aria-label={t("settings.completeness")}
+                className="mt-2 h-3 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+                <div className="h-full" style={{ width: `${percent}%`, background: "var(--primary)" }} />
+              </div>
+              <ul className="mt-3 space-y-1 text-sm">{checks.map(([key, ok]) => (
+                <li key={key}>{ok ? "✓" : "○"} {t(key)}
+                  {!ok && <span className="pill pill-warn ml-2">{t("settings.missing")}</span>}
+                </li>))}</ul>
+              {percent === 100 && <p className="mt-2 font-semibold">✓ {t("settings.complete")}</p>}
+            </>);
+          })()}
+        </section>
 
         <section className="card" aria-label={t("settings.appearance")}>
           <h3 className="text-xl font-bold">{t("settings.appearance")}</h3>

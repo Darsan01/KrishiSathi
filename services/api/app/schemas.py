@@ -129,12 +129,37 @@ class FarmUpdate(BaseModel):
 class FarmOut(ORMModel):
     id: str
     owner_id: str
+    # Caller's access to this farm: owner|farm_manager|viewer|platform_administrator
+    access_role: str | None = None
     name: str
     location: str | None
     district: str | None
     area_ha: float | None
     latitude: float | None
     longitude: float | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FarmMemberCreate(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    role: Literal["farm_manager", "viewer"] = "viewer"
+
+    @field_validator("email")
+    @classmethod
+    def _email_shape(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class FarmMemberOut(BaseModel):
+    id: str
+    farm_id: str
+    user_id: str
+    email: str
+    first_name: str
+    last_name: str
+    role: str
+    invited_by: str | None = None
     created_at: datetime
     updated_at: datetime
 

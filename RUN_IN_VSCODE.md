@@ -4,6 +4,13 @@ Local-only setup: no App Store / Play Store, no cloud account, no physical
 sensor needed. Sensor data comes from the built-in simulator and is labelled
 **simulated** in the app.
 
+After it starts, use [USER_MANUAL.md](USER_MANUAL.md) for every section and
+role, [REVIEW_GUIDE.md](REVIEW_GUIDE.md) for the review checklist,
+[docs/FINAL_ACCEPTANCE_CHECKLIST.md](docs/FINAL_ACCEPTANCE_CHECKLIST.md) for
+acceptance evidence/external blockers, and
+[docs/security/SECURITY_CHECKLIST.md](docs/security/SECURITY_CHECKLIST.md)
+before any shared deployment.
+
 ## 1. Prerequisites
 
 | Tool | Version | Check |
@@ -89,11 +96,9 @@ npm install
 npm run dev:web
 ```
 
-Open <http://localhost:3000>. The browser uses this single origin for both
-the UI and `/api` requests; Next.js proxies API requests to the backend at
-`http://127.0.0.1:8000`. If the backend runs elsewhere, set `API_PROXY_TARGET`
-in `apps/web/.env.local` and restart the web server. Leave
-`NEXT_PUBLIC_API_URL` empty so browser API requests use the proxy.
+Open <http://localhost:3000>. If the API runs somewhere other than
+`http://localhost:8000`, copy `apps/web/.env.example` to `apps/web/.env.local`
+and set `NEXT_PUBLIC_API_URL`, then restart the dev server.
 
 ## 5. Demo and admin logins
 
@@ -206,9 +211,10 @@ original is untouched; offline repeats queue for sync). If you log in
 with an expert or administrator account, Expert Support shows the full
 request queue — open requests first — with a reply box and
 in-progress/closed controls; farmers see the expert's reply on their
-request. Partial until integration verification is recorded in
-STATUS.md; if the queue shows only your own requests, your account role
-is farmer or the backend build predates the expert list behaviour.
+request. Parent-verified 23 Dec 2026 (backend 44 tests, i18n 591, live
+task repeat/ICS/calibration/expert queue). If the queue shows only your
+own requests, your account role is farmer or the backend build predates
+the expert list behaviour.
 
 ## 6. Mobile app with Expo Go (Terminal 3)
 

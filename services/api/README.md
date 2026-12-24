@@ -23,6 +23,12 @@ Then open:
 
 Demo account (seeded, local only): `demo@chiyasathi.local` / `Demo1234!`
 Local admin (seeded, local only): `admin@chiyasathi.local` / `Admin1234!`
+One local review user per remaining role (seeded, local only, password
+`Role1234!`): `manager@chiyasathi.local` (farm_manager, member of the demo
+farm), `expert@chiyasathi.local` (agricultural_expert),
+`agriadmin@chiyasathi.local` (agricultural_administrator),
+`iotadmin@chiyasathi.local` (iot_administrator).
+**Change or remove all seeded accounts before any real deployment.**
 The seed also creates a farm, plot, tasks and a **simulated** device
 (secret `simulated-device-secret-local-only`, `is_simulated=true`).
 
@@ -54,7 +60,14 @@ beyond local dev), `ACCESS_TOKEN_MINUTES`, `REFRESH_TOKEN_DAYS`,
 `status: not_configured`), `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`,
 `ALLOW_PRIVILEGED_REGISTRATION` (dev only, default false),
 `AUTH_RATE_LIMIT_PER_MINUTE`, `SOIL_MOISTURE_LOW_PCT` (configurable
-operational threshold, not a scientific constant).
+operational threshold, not a scientific constant), `TRUSTED_HOSTS`
+(optional comma-separated Host allowlist).
+
+Production hardening: with `ENVIRONMENT=production` the API **refuses to
+start** if `JWT_SECRET` is unset/known-weak/<32 chars, `CORS_ORIGINS`
+contains `*`, `DATABASE_URL` is SQLite, or privileged registration is on.
+Responses carry a sanitised `X-Request-ID` (echoed or generated) and, in
+production, `Strict-Transport-Security`.
 
 ## API summary (`/api/v1`)
 
@@ -62,6 +75,10 @@ operational threshold, not a scientific constant).
   `GET/PATCH/DELETE auth/me` (profile, language, preferences JSON,
   onboarding; account deletion)
 - Farms/plots/tasks: full CRUD with ownership checks (platform admin override)
+- Farm members: owner-only `POST/GET/DELETE farms/{id}/members {email, role}`
+  (`farm_manager` read/write farm/plots/tasks/soil/sensors, `viewer`
+  read-only; deleting the farm and managing members stay owner-only);
+  member farms appear in `GET farms` with `access_role`
 - Soil: `POST/GET soil-samples`, `POST soil-samples/{id}/assess {crop}`,
   `POST suitability/compare`, `GET soil-samples/{id}/assessments`
   (append-only history, sourced thresholds, `insufficient_data` honesty)
@@ -94,8 +111,10 @@ operational threshold, not a scientific constant).
 - 2FA TOTP: `POST auth/2fa/setup|verify|disable`; login accepts `totp_code`
 - i18n: `GET i18n/{en|ne|hi}` (bundled JSON + DB overrides),
   `PUT admin/translations/{locale}/{key}` (admin roles, versioned, audited)
-- Admin: `GET admin/users`, `PATCH admin/users/{id}`, `GET admin/audit`, `GET admin/stats`
-  (platform administrator)
+- Admin: `GET admin/stats|users|audit` (agricultural + platform
+  administrators; agricultural admin is expert + admin-lite read),
+  `PATCH admin/users/{id}`, `PATCH admin/users/{id}/role`,
+  `GET admin/audit/export.csv` (platform administrator only)
 - Weather: `GET weather?latitude&longitude` (provider abstraction;
   `not_configured` without a key — never invented data)
 - `GET farms/{id}/recommendations` (explainable: observation, why, data,

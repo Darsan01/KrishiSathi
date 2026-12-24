@@ -59,11 +59,30 @@ export default function SettingsScreen() {
                 {t("auth.district")}: {user.district}
               </Body>
             ) : null}
-            <Body muted>{user.role}</Body>
+            <Body muted>
+              {t("profile.role")}: {t(
+                user.role === "expert"
+                  ? "role.agricultural_expert"
+                  : user.role === "agri_admin"
+                    ? "role.agricultural_administrator"
+                    : user.role === "iot_admin"
+                      ? "role.iot_administrator"
+                      : user.role === "platform_admin"
+                        ? "role.platform_administrator"
+                        : `role.${user.role}`,
+              )}
+            </Body>
           </>
         ) : (
           <Body muted>{t("auth.welcome")}</Body>
         )}
+      </Card>
+
+      <Card>
+        <SectionTitle>{t("settings.notifications_pref")}</SectionTitle>
+        <SoftButton label={t("notifications.title")} onPress={() => router.push("/notifications")} />
+        <SoftButton label={t("farm.location")} onPress={() => router.push("/location")} />
+        <SoftButton label={t("admin.users")} onPress={() => router.push("/farm-members")} />
       </Card>
 
       <Card>

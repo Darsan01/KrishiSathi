@@ -1,9 +1,12 @@
 """Explicit local-development seed. Run:  python -m app.seed
 
 Creates ONE clearly-labelled demo farmer with a farm, plot, tasks and a
-SIMULATED device (is_simulated=True). Local-only credentials, documented in
-README. Idempotent: re-running does not duplicate the demo account.
-Never run against production data.
+SIMULATED device (is_simulated=True), plus one local user per role
+(farm_manager member of the demo farm, agricultural_expert,
+agricultural_administrator, iot_administrator, platform_administrator)
+so every role can be reviewed locally. Local-only credentials, documented
+in README. Idempotent: re-running does not duplicate accounts.
+Never run against production data; change/remove these accounts to deploy.
 """
 from __future__ import annotations
 
@@ -20,6 +23,15 @@ DEMO_PASSWORD = "Demo1234!"  # local development only
 SIMULATED_DEVICE_SECRET = "simulated-device-secret-local-only"
 ADMIN_EMAIL = "admin@chiyasathi.local"
 ADMIN_PASSWORD = "Admin1234!"  # local-only seed credential, documented in README
+ROLE_PASSWORD = "Role1234!"  # local-only, for the per-role review accounts
+# email -> (role, first_name). Demo farmer + platform admin keep their
+# existing passwords above; these four share ROLE_PASSWORD (local only).
+ROLE_USERS = {
+    "manager@chiyasathi.local": ("farm_manager", "Manager"),
+    "expert@chiyasathi.local": ("agricultural_expert", "Expert"),
+    "agriadmin@chiyasathi.local": ("agricultural_administrator", "Agri Admin"),
+    "iotadmin@chiyasathi.local": ("iot_administrator", "IoT Admin"),
+}
 
 
 def _demo_soil_and_readings(db, plot, device) -> None:
@@ -81,14 +93,50 @@ def _ensure_admin(db) -> None:
         print(f"Seeded local admin: {ADMIN_EMAIL} / {ADMIN_PASSWORD} (local only)")
 
 
+def _ensure_role_users(db) -> dict:
+    """Idempotent: one local review user per non-demo role."""
+    users = {}
+    for email, (role, first_name) in ROLE_USERS.items():
+        user = db.scalar(select(models.User).where(models.User.email == email))
+        if user is None:
+            user = models.User(
+                email=email, password_hash=hash_password(ROLE_PASSWORD),
+                first_name=first_name, last_name="Chiya Sathi", district="Ilam",
+                role=role, language="en", is_active=True,
+                preferences={"demo_account": True}, onboarding_completed=True)
+            db.add(user); db.flush()
+            print(f"Seeded local {role}: {email} / {ROLE_PASSWORD} (local only)")
+        users[email] = user
+    db.commit()
+    return users
+
+
+def _ensure_manager_membership(db, demo_user, manager) -> None:
+    """manager@ is a farm_manager member of the demo farm (idempotent)."""
+    farm = db.scalar(select(models.Farm).where(models.Farm.owner_id == demo_user.id))
+    if farm is None or manager is None:
+        return
+    member = db.scalar(select(models.FarmMember).where(
+        models.FarmMember.farm_id == farm.id,
+        models.FarmMember.user_id == manager.id))
+    if member is None:
+        db.add(models.FarmMember(farm_id=farm.id, user_id=manager.id,
+                                 role="farm_manager", invited_by=demo_user.id))
+        db.commit()
+        print(f"Seeded farm_manager membership: {manager.email} -> {farm.name}")
+
+
 def seed() -> dict:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         user = db.scalar(select(models.User).where(models.User.email == DEMO_EMAIL))
         _ensure_admin(db)
+        role_users = _ensure_role_users(db)
         if user is not None:
             _ensure_demo_data(db, user)
+            _ensure_manager_membership(
+                db, user, role_users.get("manager@chiyasathi.local"))
             print(f"Demo user already exists: {DEMO_EMAIL} (demo soil/sensor data refreshed)")
             return {"created": False, "email": DEMO_EMAIL}
         user = models.User(
@@ -129,6 +177,8 @@ def seed() -> dict:
                                   entity_type="user", entity_id=user.id,
                                   summary="Local demo account seeded"))
         db.commit()
+        _ensure_manager_membership(
+            db, user, role_users.get("manager@chiyasathi.local"))
         print("Seeded local demo account")
         print(f"  email:    {DEMO_EMAIL}")
         print(f"  password: {DEMO_PASSWORD}  (local only)")

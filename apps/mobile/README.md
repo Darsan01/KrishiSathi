@@ -1,4 +1,4 @@
-# KrishiSathi — Mobile App (Android & iOS)
+# Chiya Sathi — Mobile App (Android & iOS)
 
 React Native + Expo + Expo Router + TypeScript. This app is for **local
 development and testing only** — it is not published to the App Store or

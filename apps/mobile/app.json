@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "KrishiSathi",
+    "name": "Chiya Sathi",
     "slug": "chiya-sathi",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -11,9 +11,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "np.chiyasathi.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "KrishiSathi uses the camera so you can photograph a tea leaf for disease screening.",
-        "NSPhotoLibraryUsageDescription": "KrishiSathi uses your photo library so you can choose a tea leaf photo for disease screening.",
-        "NSLocationWhenInUseUsageDescription": "KrishiSathi uses your location only when you tap to save farm coordinates."
+        "NSCameraUsageDescription": "Chiya Sathi uses the camera so you can photograph a tea leaf for disease screening.",
+        "NSPhotoLibraryUsageDescription": "Chiya Sathi uses your photo library so you can choose a tea leaf photo for disease screening.",
+        "NSLocationWhenInUseUsageDescription": "Chiya Sathi uses your location only when you tap to save farm coordinates."
       }
     },
     "android": {
@@ -27,14 +27,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "KrishiSathi uses your photo library so you can choose a tea leaf photo for disease screening.",
-          "cameraPermission": "KrishiSathi uses the camera so you can photograph a tea leaf for disease screening."
+          "photosPermission": "Chiya Sathi uses your photo library so you can choose a tea leaf photo for disease screening.",
+          "cameraPermission": "Chiya Sathi uses the camera so you can photograph a tea leaf for disease screening."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "KrishiSathi uses your location only when you tap to save farm coordinates."
+          "locationWhenInUsePermission": "Chiya Sathi uses your location only when you tap to save farm coordinates."
         }
       ]
     ],

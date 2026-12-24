@@ -30,7 +30,12 @@ interface SearchHit {
 interface ActivityItem {
   id?: string;
   title?: string;
+  title_key?: string;
   message?: string;
+  body_key?: string;
+  params?: Record<string, unknown>;
+  is_read?: boolean;
+  read?: boolean;
   created_at?: string;
 }
 
@@ -131,6 +136,48 @@ export default function DashboardScreen() {
   }
 
   const pendingTasks = tasks.filter((task) => task.status !== "completed");
+  const role = user?.role;
+  const isExpert =
+    role === "agricultural_expert" ||
+    role === "agricultural_administrator" ||
+    role === "platform_administrator" ||
+    role === "expert" ||
+    role === "agri_admin" ||
+    role === "platform_admin";
+  const isAdmin =
+    role === "agricultural_administrator" ||
+    role === "platform_administrator" ||
+    role === "agri_admin" ||
+    role === "platform_admin";
+  const isIotAdmin =
+    role === "iot_administrator" || role === "platform_administrator" || role === "iot_admin" || role === "platform_admin";
+  const isFarmTeam = role === "farmer" || role === "farm_manager";
+  const roleKey =
+    role === "expert"
+      ? "role.agricultural_expert"
+      : role === "agri_admin"
+        ? "role.agricultural_administrator"
+        : role === "iot_admin"
+          ? "role.iot_administrator"
+          : role === "platform_admin"
+            ? "role.platform_administrator"
+            : role
+              ? `role.${role}`
+              : "profile.role";
+  const unreadNotifications = notifications.filter((n) => !(n.is_read ?? n.read)).length;
+
+  function notificationTitle(item: ActivityItem): string {
+    if (item.title) return item.title;
+    if (item.title_key) {
+      const primitiveParams: Record<string, string | number> = {};
+      for (const [name, value] of Object.entries(item.params ?? {})) {
+        if (typeof value === "string" || typeof value === "number") primitiveParams[name] = value;
+      }
+      const translated = t(item.title_key, primitiveParams);
+      if (translated !== item.title_key) return translated;
+    }
+    return item.message ?? t("notifications.title");
+  }
 
   return (
     <Screen title={t("nav.dashboard")} refreshing={loading} onRefresh={load}>
@@ -195,8 +242,57 @@ export default function DashboardScreen() {
           <Chip label={t("weather.title")} onPress={() => router.push("/seasonal-calendar")} />
           <Chip label={t("analytics.summary")} onPress={() => router.push("/finance")} />
           <Chip label={t("farm.crop")} onPress={() => router.push("/harvest")} />
+          <Chip
+            label={`${t("notifications.title")}${unreadNotifications ? `: ${unreadNotifications}` : ""}`}
+            tone={unreadNotifications ? "accent" : undefined}
+            onPress={() => router.push("/notifications")}
+          />
+          <Chip label={t("admin.users")} onPress={() => router.push("/farm-members")} />
+          <Chip label={t("farm.location")} onPress={() => router.push("/location")} />
         </ChipRow>
       </Card>
+
+      {user ? (
+        <Card>
+          <SectionTitle>{t(roleKey)}</SectionTitle>
+          <ChipRow>
+            <Chip label={t(roleKey)} tone="accent" />
+            {isFarmTeam ? (
+              <>
+                <Chip label={t("nav.farms")} onPress={() => router.push("/farms")} />
+                <Chip label={t("admin.users")} onPress={() => router.push("/farm-members")} />
+                <Chip label={t("nav.tasks")} onPress={() => router.push("/tasks")} />
+                <Chip label={t("nav.finance")} onPress={() => router.push("/finance")} />
+                <Chip label={t("nav.harvest")} onPress={() => router.push("/harvest")} />
+              </>
+            ) : null}
+            {isExpert ? (
+              <>
+                <Chip label={t("expert.queue")} onPress={() => router.push("/expert")} />
+                <Chip label={t("nav.scan")} onPress={() => router.push("/scan")} />
+                <Chip label={t("nav.diseases")} onPress={() => router.push("/disease-library")} />
+                <Chip label={t("nav.analytics")} onPress={() => router.push("/analytics")} />
+              </>
+            ) : null}
+            {isAdmin ? (
+              <>
+                <Chip label={t("admin.stats")} onPress={() => router.push("/analytics")} />
+                <Chip label={t("admin.users")} onPress={() => router.push("/farm-members")} />
+                <Chip label={t("nav.community")} onPress={() => router.push("/community")} />
+                <Chip label={t("nav.settings")} onPress={() => router.push("/settings")} />
+              </>
+            ) : null}
+            {isIotAdmin ? (
+              <>
+                <Chip label={t("admin.devices")} onPress={() => router.push("/sensors")} />
+                <Chip label={t("sensor.calibration")} onPress={() => router.push("/sensors")} />
+                <Chip label={t("nav.farms")} onPress={() => router.push("/farms")} />
+                <Chip label={t("farm.location")} onPress={() => router.push("/location")} />
+              </>
+            ) : null}
+          </ChipRow>
+        </Card>
+      ) : null}
 
       <Card>
         <SectionTitle>{t("weather.title")}</SectionTitle>
@@ -249,9 +345,11 @@ export default function DashboardScreen() {
           <SectionTitle>{t("notifications.title")}</SectionTitle>
           {notifications.slice(0, 5).map((n, i) => (
             <Card key={n.id ?? i}>
-              <Body>{n.title ?? n.message ?? ""}</Body>
+              <Body>{notificationTitle(n)}</Body>
+              {!(n.is_read ?? n.read) ? <Chip label={t("notifications.unread")} tone="accent" /> : null}
             </Card>
           ))}
+          <SoftButton label={t("notifications.title")} onPress={() => router.push("/notifications")} />
         </>
       ) : null}
 

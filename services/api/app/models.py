@@ -59,6 +59,9 @@ class User(Base, TimestampMixin):
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     farms = relationship("Farm", back_populates="owner", cascade="all, delete-orphan")
+    farm_memberships = relationship(
+        "FarmMember", back_populates="user",
+        foreign_keys="FarmMember.user_id", cascade="all, delete-orphan")
 
 
 class Farm(Base, TimestampMixin):
@@ -74,6 +77,8 @@ class Farm(Base, TimestampMixin):
 
     owner = relationship("User", back_populates="farms")
     plots = relationship("Plot", back_populates="farm", cascade="all, delete-orphan")
+    members = relationship("FarmMember", back_populates="farm",
+                           cascade="all, delete-orphan")
 
 
 class Plot(Base, TimestampMixin):
@@ -398,3 +403,27 @@ class ActivityLog(Base):
     summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
     details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+FARM_MEMBER_ROLES = ("farm_manager", "viewer")
+
+
+class FarmMember(Base, TimestampMixin):
+    """Shared access to a farm granted by its owner.
+
+    role=farm_manager: read/write farm, plots, tasks, soil and sensors.
+    role=viewer: read-only. Membership never grants ownership: deleting the
+    farm and managing members stay owner-only (platform admin override).
+    """
+    __tablename__ = "farm_members"
+    __table_args__ = (UniqueConstraint("farm_id", "user_id",
+                                       name="uq_farm_member_farm_user"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id"), index=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    role: Mapped[str] = mapped_column(String(30), default="viewer", index=True, nullable=False)
+    invited_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    farm = relationship("Farm", back_populates="members")
+    user = relationship("User", back_populates="farm_memberships",
+                        foreign_keys=[user_id])

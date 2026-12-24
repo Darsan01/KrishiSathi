@@ -39,6 +39,14 @@ class Settings:
     refresh_token_days: int = field(
         default_factory=lambda: int(os.getenv("REFRESH_TOKEN_DAYS", "7"))
     )
+    # True only when JWT_SECRET was actually supplied via the environment.
+    jwt_secret_from_env: bool = field(
+        default_factory=lambda: bool(os.getenv("JWT_SECRET")))
+    trusted_hosts: list[str] = field(
+        default_factory=lambda: [
+            h.strip() for h in os.getenv("TRUSTED_HOSTS", "").split(",") if h.strip()
+        ]
+    )
     cors_origins: list[str] = field(
         default_factory=lambda: [
             o.strip()
@@ -83,3 +91,31 @@ class Settings:
 
 
 settings = Settings()
+
+
+# Known placeholder / weak secrets that must never reach production.
+WEAK_SECRETS = {
+    "change-me", "changeme", "secret", "jwt-secret", "dev-secret",
+    "test-secret-not-for-production-0123456789",
+    "simulated-device-secret-local-only", "Demo1234!", "Admin1234!",
+    "Role1234!", "Password123!",
+}
+
+
+def production_problems(cfg: Settings | None = None) -> list[str]:
+    """Deployment blockers when ENVIRONMENT=production (empty = safe)."""
+    cfg = cfg or settings
+    if cfg.environment.strip().lower() != "production":
+        return []
+    problems = []
+    if not cfg.jwt_secret_from_env:
+        problems.append("JWT_SECRET is not set (ephemeral dev secret in use)")
+    elif cfg.jwt_secret in WEAK_SECRETS or len(cfg.jwt_secret) < 32:
+        problems.append("JWT_SECRET is a known/weak or too-short value (<32 chars)")
+    if cfg.allow_privileged_registration:
+        problems.append("ALLOW_PRIVILEGED_REGISTRATION must be false in production")
+    if "*" in cfg.cors_origins:
+        problems.append("CORS_ORIGINS must not contain '*' in production")
+    if cfg.database_url.startswith("sqlite"):
+        problems.append("DATABASE_URL is SQLite; use PostgreSQL in production")
+    return problems

@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useState } from "react";
 import type { Farm, Plot } from "@chiya/shared-types";
@@ -22,6 +22,7 @@ import { cacheGet, cacheSet } from "../src/storage";
 
 export default function FarmsScreen() {
   const { t, api } = useApp();
+  const router = useRouter();
   const [farms, setFarms] = useState<Farm[]>([]);
   const [plots, setPlots] = useState<Record<string, Plot[]>>({});
   const [selected, setSelected] = useState<string | null>(null);
@@ -179,6 +180,10 @@ export default function FarmsScreen() {
               ))}
             </ChipRow>
           )}
+          <SoftButton
+            label={t("admin.users")}
+            onPress={() => router.push({ pathname: "/farm-members", params: { farmId: farm.id } })}
+          />
           {selected === farm.id ? (
             <>
               <Field label={t("farm.plot_name")} value={plotName} onChangeText={setPlotName} />

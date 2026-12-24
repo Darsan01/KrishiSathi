@@ -1,0 +1,26 @@
+# Chiya Sathi production reverse proxy (automatic HTTPS via Let's Encrypt).
+# DOMAIN comes from .env.production. DNS A/AAAA for the domain must point at
+# this server before first start, and ports 80/443 must be open.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# API + uploaded images (avatar_url etc. are /api/v1/uploads/...)
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle /health {
+		reverse_proxy api:8000
+	}
+
+	# Everything else is the Next.js web app.
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

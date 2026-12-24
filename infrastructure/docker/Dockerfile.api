@@ -9,6 +9,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY services/api/app ./app
 COPY packages/i18n/src /packages/i18n/src
+RUN useradd --create-home appuser && mkdir -p /data/uploads && chown -R appuser /app /data
+USER appuser
 
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 \

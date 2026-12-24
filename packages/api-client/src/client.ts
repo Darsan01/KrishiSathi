@@ -42,6 +42,8 @@ import type {
   TaskRepeatResult,
   RestoreResult,
   DeviceCalibration,
+  FarmMember,
+  FarmMemberRole,
 } from "@chiya/shared-types";
 
 export class ApiError extends Error {
@@ -197,6 +199,18 @@ export class ApiClient {
   // Farms & plots
   listFarms() { return this.request<Farm[]>("/farms"); }
   createFarm(data: Partial<Farm>) { return this.post<Farm>("/farms", data); }
+  async listFarmMembers(farmId: string): Promise<FarmMember[]> {
+    const data = await this.request<FarmMember[] | { members?: FarmMember[]; items?: FarmMember[] }>(
+      `/farms/${encodeURIComponent(farmId)}/members`);
+    return Array.isArray(data) ? data : data.members ?? data.items ?? [];
+  }
+  addFarmMember(farmId: string, email: string, role: FarmMemberRole) {
+    return this.post<FarmMember>(`/farms/${encodeURIComponent(farmId)}/members`, { email, role });
+  }
+  removeFarmMember(farmId: string, memberId: string) {
+    return this.del<unknown>(
+      `/farms/${encodeURIComponent(farmId)}/members/${encodeURIComponent(memberId)}`);
+  }
   listPlots(farmId: string) { return this.request<Plot[]>(`/farms/${farmId}/plots`); }
   createPlot(farmId: string, data: Partial<Plot>) { return this.post<Plot>(`/farms/${farmId}/plots`, data); }
 

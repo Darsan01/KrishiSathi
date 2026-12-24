@@ -29,13 +29,14 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import models, schemas
-from .config import settings
+from .config import production_problems, settings
 from .database import Base, engine, get_db
 from .security import (
     create_access_token, create_refresh_token, decode_token, hash_password,
@@ -59,15 +60,30 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+_prod_problems = production_problems()
+if _prod_problems:
+    # Fail startup rather than deploy with default/weak secrets or unsafe CORS.
+    raise RuntimeError(
+        "Refusing to start in production: " + "; ".join(_prod_problems))
+if settings.environment.strip().lower() != "production" and \
+        not settings.jwt_secret_from_env:
+    logger.warning("JWT_SECRET not set: using ephemeral dev secret "
+                   "(tokens reset on restart). Set JWT_SECRET to deploy.")
+
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan,
               description="Chiya Sathi AI & IoT smart tea farming API (local-first).")
+
+if settings.trusted_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID",
+                   "X-Device-Id", "X-Device-Secret"],
+    expose_headers=["X-Request-ID"],
 )
 
 # --- middleware: security headers, request id, auth rate limiting -----------
@@ -93,7 +109,14 @@ async def security_and_rate_limit(request: Request, call_next):
     if request.url.path.startswith("/api"):
         # API responses may contain personal farm/finance data: never cache.
         response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Request-ID"] = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+    if settings.environment.strip().lower() == "production":
+        response.headers["Strict-Transport-Security"] = \
+            "max-age=31536000; includeSubDomains"
+    incoming = request.headers.get("X-Request-ID", "")
+    request_id = incoming if re.fullmatch(r"[A-Za-z0-9._-]{1,128}", incoming) \
+        else str(uuid.uuid4())
+    request.state.request_id = request_id
+    response.headers["X-Request-ID"] = request_id
     return response
 
 
@@ -266,20 +289,48 @@ def is_platform_admin(user: models.User) -> bool:
     return user.role == "platform_administrator"
 
 
-def get_owned_farm(db: Session, user: models.User, farm_id: str) -> models.Farm:
+def farm_access_role(db: Session, user: models.User,
+                     farm: models.Farm) -> str | None:
+    """owner | farm_manager | viewer | platform_administrator | None."""
+    if farm.owner_id == user.id:
+        return "owner"
+    if is_platform_admin(user):
+        return "platform_administrator"
+    member = db.scalar(select(models.FarmMember).where(
+        models.FarmMember.farm_id == farm.id,
+        models.FarmMember.user_id == user.id))
+    return member.role if member else None
+
+
+def accessible_farm_ids(db: Session, user: models.User) -> list[str]:
+    """Farms the user owns or is a member of (any member role)."""
+    owned = db.scalars(select(models.Farm.id)
+                       .where(models.Farm.owner_id == user.id)).all()
+    member = db.scalars(select(models.FarmMember.farm_id)
+                        .where(models.FarmMember.user_id == user.id)).all()
+    return list(dict.fromkeys([*owned, *member]))
+
+
+def get_owned_farm(db: Session, user: models.User, farm_id: str,
+                   write: bool = False) -> models.Farm:
+    """Farm access check. Owner/platform-admin always; farm_manager members
+    read+write; viewer members read-only (write=True -> 403)."""
     farm = db.get(models.Farm, farm_id)
     if farm is None:
         raise err(404, "farm_not_found")
-    if farm.owner_id != user.id and not is_platform_admin(user):
+    role = farm_access_role(db, user, farm)
+    if role is None or (write and role == "viewer"):
         raise err(403, "forbidden")
+    farm.access_role = role  # transient, surfaced via FarmOut
     return farm
 
 
-def get_owned_plot(db: Session, user: models.User, plot_id: str) -> models.Plot:
+def get_owned_plot(db: Session, user: models.User, plot_id: str,
+                   write: bool = False) -> models.Plot:
     plot = db.get(models.Plot, plot_id)
     if plot is None:
         raise err(404, "plot_not_found")
-    get_owned_farm(db, user, plot.farm_id)
+    get_owned_farm(db, user, plot.farm_id, write=write)
     return plot
 
 
@@ -518,6 +569,7 @@ def delete_me(user: models.User = Depends(current_user), db: Session = Depends(g
         (models.CommunityLike, models.CommunityLike.user_id),
         (models.FinanceRecord, models.FinanceRecord.user_id),
         (models.HarvestRecord, models.HarvestRecord.user_id),
+        (models.FarmMember, models.FarmMember.user_id),
     ]:
         db.query(model).filter(col == uid).delete(synchronize_session=False)
     db.query(models.Product).filter(models.Product.seller_id == uid).update(
@@ -530,6 +582,8 @@ def delete_me(user: models.User = Depends(current_user), db: Session = Depends(g
         {models.ExpertRequest.replied_by: None}, synchronize_session=False)
     db.query(models.Diagnosis).filter(models.Diagnosis.verified_by == uid).update(
         {models.Diagnosis.verified_by: None}, synchronize_session=False)
+    db.query(models.FarmMember).filter(models.FarmMember.invited_by == uid).update(
+        {models.FarmMember.invited_by: None}, synchronize_session=False)
     db.query(models.ExpertRequest).filter(models.ExpertRequest.assigned_to == uid).update(
         {models.ExpertRequest.assigned_to: None,
          models.ExpertRequest.assigned_at: None}, synchronize_session=False)
@@ -563,8 +617,11 @@ def list_farms(user: models.User = Depends(current_user), db: Session = Depends(
                limit: int = Query(50), offset: int = Query(0)):
     q = select(models.Farm).order_by(models.Farm.created_at.desc())
     if not is_platform_admin(user):
-        q = q.where(models.Farm.owner_id == user.id)
-    return db.scalars(paginate(q, limit, offset)).all()
+        q = q.where(models.Farm.id.in_(accessible_farm_ids(db, user) or [""]))
+    farms = db.scalars(paginate(q, limit, offset)).all()
+    for farm in farms:
+        farm.access_role = farm_access_role(db, user, farm)
+    return farms
 
 
 @app.get("/api/v1/farms/{farm_id}", response_model=schemas.FarmOut)
@@ -576,7 +633,7 @@ def get_farm(farm_id: str, user: models.User = Depends(current_user),
 @app.patch("/api/v1/farms/{farm_id}", response_model=schemas.FarmOut)
 def patch_farm(farm_id: str, payload: schemas.FarmUpdate,
                user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    farm = get_owned_farm(db, user, farm_id)
+    farm = get_owned_farm(db, user, farm_id, write=True)
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(farm, k, v)
     activity(db, user.id, "farm_updated", "farm", farm.id, farm.name)
@@ -588,15 +645,100 @@ def patch_farm(farm_id: str, payload: schemas.FarmUpdate,
 def delete_farm(farm_id: str, user: models.User = Depends(current_user),
                 db: Session = Depends(get_db)):
     farm = get_owned_farm(db, user, farm_id)
+    if farm.access_role not in ("owner", "platform_administrator"):
+        raise err(403, "forbidden")  # members never delete the farm
     activity(db, user.id, "farm_deleted", "farm", farm.id, farm.name)
     db.delete(farm); db.commit()
     return {"status": "deleted", "message_key": "common.success_saved"}
 
 
+# --- farm members (owner-managed sharing) ------------------------------------
+def _member_out(member: models.FarmMember, member_user: models.User) -> dict:
+    return {"id": member.id, "farm_id": member.farm_id,
+            "user_id": member.user_id, "email": member_user.email,
+            "first_name": member_user.first_name,
+            "last_name": member_user.last_name, "role": member.role,
+            "invited_by": member.invited_by,
+            "created_at": member.created_at, "updated_at": member.updated_at}
+
+
+def _farm_for_member_admin(db, user, farm_id) -> models.Farm:
+    """Member management is owner-only (platform admin override)."""
+    farm = get_owned_farm(db, user, farm_id)
+    if farm.access_role not in ("owner", "platform_administrator"):
+        raise err(403, "forbidden")
+    return farm
+
+
+@app.post("/api/v1/farms/{farm_id}/members", status_code=201,
+          response_model=schemas.FarmMemberOut)
+def add_farm_member(farm_id: str, payload: schemas.FarmMemberCreate,
+                    user: models.User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    farm = _farm_for_member_admin(db, user, farm_id)
+    target = db.scalar(select(models.User).where(
+        models.User.email == payload.email))
+    if target is None or not target.is_active:
+        raise err(404, "user_not_found")
+    if target.id == farm.owner_id:
+        raise err(409, "owner_already_has_access")
+    member = db.scalar(select(models.FarmMember).where(
+        models.FarmMember.farm_id == farm.id,
+        models.FarmMember.user_id == target.id))
+    if member is None:
+        member = models.FarmMember(farm_id=farm.id, user_id=target.id,
+                                   role=payload.role, invited_by=user.id)
+        db.add(member)
+    else:
+        member.role = payload.role  # re-adding updates the member role
+        member.invited_by = user.id
+    db.flush()
+    audit(db, user.id, "farm.member_upsert", "farm", farm.id,
+          {"member_user_id": target.id, "role": payload.role})
+    activity(db, user.id, "farm_member_added", "farm", farm.id, target.email)
+    create_notification(db, target, "farm.member_added", None,
+                        {"farm_id": farm.id, "role": payload.role})
+    db.commit(); db.refresh(member)
+    return _member_out(member, target)
+
+
+@app.get("/api/v1/farms/{farm_id}/members",
+         response_model=list[schemas.FarmMemberOut])
+def list_farm_members(farm_id: str, user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    farm = _farm_for_member_admin(db, user, farm_id)
+    rows = db.execute(
+        select(models.FarmMember, models.User)
+        .join(models.User, models.FarmMember.user_id == models.User.id)
+        .where(models.FarmMember.farm_id == farm.id)
+        .order_by(models.FarmMember.created_at)).all()
+    return [_member_out(m, u) for m, u in rows]
+
+
+@app.delete("/api/v1/farms/{farm_id}/members/{member_user_id}")
+def remove_farm_member(farm_id: str, member_user_id: str,
+                       user: models.User = Depends(current_user),
+                       db: Session = Depends(get_db)):
+    farm = _farm_for_member_admin(db, user, farm_id)
+    member = db.scalar(select(models.FarmMember).where(
+        models.FarmMember.farm_id == farm.id,
+        or_(models.FarmMember.user_id == member_user_id,
+            models.FarmMember.id == member_user_id)))
+    if member is None:
+        raise err(404, "farm_member_not_found")
+    removed_user_id = member.user_id
+    db.delete(member)
+    audit(db, user.id, "farm.member_remove", "farm", farm.id,
+          {"member_user_id": removed_user_id})
+    db.commit()
+    return {"status": "removed", "farm_id": farm.id,
+            "user_id": removed_user_id, "message_key": "common.success_saved"}
+
+
 @app.post("/api/v1/farms/{farm_id}/plots", response_model=schemas.PlotOut, status_code=201)
 def create_plot(farm_id: str, payload: schemas.PlotCreate,
                 user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    get_owned_farm(db, user, farm_id)
+    get_owned_farm(db, user, farm_id, write=True)
     plot = models.Plot(farm_id=farm_id, **payload.model_dump())
     db.add(plot); db.flush()
     activity(db, user.id, "plot_created", "plot", plot.id, plot.name)
@@ -621,7 +763,7 @@ def get_plot(plot_id: str, user: models.User = Depends(current_user),
 @app.patch("/api/v1/plots/{plot_id}", response_model=schemas.PlotOut)
 def patch_plot(plot_id: str, payload: schemas.PlotUpdate,
                user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    plot = get_owned_plot(db, user, plot_id)
+    plot = get_owned_plot(db, user, plot_id, write=True)
     for k, v in payload.model_dump(exclude_unset=True).items():
         if v is not None:
             setattr(plot, k, v)
@@ -632,7 +774,7 @@ def patch_plot(plot_id: str, payload: schemas.PlotUpdate,
 @app.delete("/api/v1/plots/{plot_id}")
 def delete_plot(plot_id: str, user: models.User = Depends(current_user),
                 db: Session = Depends(get_db)):
-    plot = get_owned_plot(db, user, plot_id)
+    plot = get_owned_plot(db, user, plot_id, write=True)
     db.delete(plot); db.commit()
     return {"status": "deleted", "message_key": "common.success_saved"}
 
@@ -642,9 +784,9 @@ def delete_plot(plot_id: str, user: models.User = Depends(current_user),
 def create_task(payload: schemas.TaskCreate, user: models.User = Depends(current_user),
                 db: Session = Depends(get_db)):
     if payload.farm_id:
-        get_owned_farm(db, user, payload.farm_id)
+        get_owned_farm(db, user, payload.farm_id, write=True)
     if payload.plot_id:
-        get_owned_plot(db, user, payload.plot_id)
+        get_owned_plot(db, user, payload.plot_id, write=True)
     task = models.Task(owner_id=user.id, **payload.model_dump())
     db.add(task); db.flush()
     activity(db, user.id, "task_created", "task", task.id, task.title)
@@ -655,19 +797,27 @@ def create_task(payload: schemas.TaskCreate, user: models.User = Depends(current
 @app.get("/api/v1/tasks", response_model=list[schemas.TaskOut])
 def list_tasks(user: models.User = Depends(current_user), db: Session = Depends(get_db),
                status: str | None = None, limit: int = Query(50), offset: int = Query(0)):
-    q = select(models.Task).where(models.Task.owner_id == user.id)
+    farm_ids = accessible_farm_ids(db, user)
+    q = select(models.Task).where(or_(
+        models.Task.owner_id == user.id,
+        models.Task.farm_id.in_(farm_ids or [""])))
     if status:
         q = q.where(models.Task.status == status)
     return db.scalars(paginate(q.order_by(models.Task.created_at.desc()), limit, offset)).all()
 
 
-def _own_task(db, user, task_id):
+def _own_task(db, user, task_id, write: bool = True):
     task = db.get(models.Task, task_id)
     if task is None:
         raise err(404, "task_not_found")
-    if task.owner_id != user.id and not is_platform_admin(user):
-        raise err(403, "forbidden")
-    return task
+    if task.owner_id == user.id or is_platform_admin(user):
+        return task
+    if task.farm_id:
+        farm = db.get(models.Farm, task.farm_id)
+        role = farm_access_role(db, user, farm) if farm else None
+        if role == "farm_manager" or (role == "viewer" and not write):
+            return task
+    raise err(403, "forbidden")
 
 
 @app.patch("/api/v1/tasks/{task_id}", response_model=schemas.TaskOut)
@@ -694,7 +844,7 @@ def delete_task(task_id: str, user: models.User = Depends(current_user),
 def create_soil_sample(payload: schemas.SoilSampleCreate,
                        user: models.User = Depends(current_user),
                        db: Session = Depends(get_db)):
-    get_owned_plot(db, user, payload.plot_id)
+    get_owned_plot(db, user, payload.plot_id, write=True)
     sample = models.SoilSample(**payload.model_dump())
     db.add(sample); db.flush()
     activity(db, user.id, "soil_sample_created", "soil_sample", sample.id)
@@ -710,7 +860,7 @@ def list_soil_samples(plot_id: str | None = None,
     q = (select(models.SoilSample).join(models.Plot)
          .join(models.Farm))
     if not is_platform_admin(user):
-        q = q.where(models.Farm.owner_id == user.id)
+        q = q.where(models.Farm.id.in_(accessible_farm_ids(db, user) or [""]))
     if plot_id:
         get_owned_plot(db, user, plot_id)
         q = q.where(models.SoilSample.plot_id == plot_id)
@@ -718,11 +868,11 @@ def list_soil_samples(plot_id: str | None = None,
                                limit, offset)).all()
 
 
-def _own_sample(db, user, sample_id):
+def _own_sample(db, user, sample_id, write: bool = False):
     sample = db.get(models.SoilSample, sample_id)
     if sample is None:
         raise err(404, "soil_sample_not_found")
-    get_owned_plot(db, user, sample.plot_id)
+    get_owned_plot(db, user, sample.plot_id, write=write)
     return sample
 
 
@@ -757,7 +907,7 @@ def _assessment_payload(row: models.SuitabilityAssessment, notes=None) -> dict:
 def assess_sample(sample_id: str, payload: schemas.AssessRequest,
                   user: models.User = Depends(current_user),
                   db: Session = Depends(get_db)):
-    sample = _own_sample(db, user, sample_id)
+    sample = _own_sample(db, user, sample_id, write=True)
     result = assess_suitability(sample, payload.crop)
     row = _store_assessment(db, sample, payload.crop)
     activity(db, user.id, "soil_assessed", "soil_sample", sample.id,
@@ -770,7 +920,7 @@ def assess_sample(sample_id: str, payload: schemas.AssessRequest,
 def compare_crops(payload: schemas.CompareRequest,
                   user: models.User = Depends(current_user),
                   db: Session = Depends(get_db)):
-    sample = _own_sample(db, user, payload.soil_sample_id)
+    sample = _own_sample(db, user, payload.soil_sample_id, write=True)
     results = []
     for crop in payload.crops:
         result = assess_suitability(sample, crop)
@@ -823,7 +973,11 @@ METRICS: dict[str, tuple[set[str], float, float]] = {
 def register_device(payload: schemas.DeviceCreate,
                     user: models.User = Depends(current_user),
                     db: Session = Depends(get_db)):
-    get_owned_plot(db, user, payload.plot_id)
+    if user.role in ("iot_administrator", "platform_administrator"):
+        if db.get(models.Plot, payload.plot_id) is None:
+            raise err(404, "plot_not_found")
+    else:
+        get_owned_plot(db, user, payload.plot_id, write=True)
     secret = secrets.token_urlsafe(32)
     device = models.Device(
         plot_id=payload.plot_id, name=payload.name, device_type=payload.device_type,
@@ -840,13 +994,13 @@ def register_device(payload: schemas.DeviceCreate,
     return out
 
 
-def _own_device(db, user, device_id):
+def _own_device(db, user, device_id, write: bool = False):
     device = db.get(models.Device, device_id)
     if device is None:
         raise err(404, "device_not_found")
     if user.role in ("iot_administrator", "platform_administrator"):
         return device
-    get_owned_plot(db, user, device.plot_id)
+    get_owned_plot(db, user, device.plot_id, write=write)
     return device
 
 
@@ -856,7 +1010,7 @@ def list_devices(user: models.User = Depends(current_user), db: Session = Depend
                  plot_id: str | None = None):
     q = select(models.Device).join(models.Plot).join(models.Farm)
     if user.role not in ("iot_administrator", "platform_administrator"):
-        q = q.where(models.Farm.owner_id == user.id)
+        q = q.where(models.Farm.id.in_(accessible_farm_ids(db, user) or [""]))
     if plot_id:
         q = q.where(models.Device.plot_id == plot_id)
     return db.scalars(q.order_by(models.Device.created_at.desc())).all()
@@ -871,7 +1025,7 @@ def get_device(device_id: str, user: models.User = Depends(current_user),
 @app.post("/api/v1/devices/{device_id}/revoke", response_model=schemas.DeviceOut)
 def revoke_device(device_id: str, user: models.User = Depends(current_user),
                   db: Session = Depends(get_db)):
-    device = _own_device(db, user, device_id)
+    device = _own_device(db, user, device_id, write=True)
     device.status = "revoked"
     device.secret_hash = hash_secret(secrets.token_urlsafe(32))  # old secret dead
     audit(db, user.id, "device.revoke", "device", device.id)
@@ -969,7 +1123,12 @@ def device_readings(device_id: str, user: models.User = Depends(current_user),
 @app.get("/api/v1/farms/{farm_id}/sensor-dashboard")
 def sensor_dashboard(farm_id: str, user: models.User = Depends(current_user),
                      db: Session = Depends(get_db)):
-    farm = get_owned_farm(db, user, farm_id)
+    if user.role == "iot_administrator":
+        farm = db.get(models.Farm, farm_id)
+        if farm is None:
+            raise err(404, "farm_not_found")
+    else:
+        farm = get_owned_farm(db, user, farm_id)
     devices = db.scalars(
         select(models.Device).join(models.Plot)
         .where(models.Plot.farm_id == farm.id)).all()
@@ -1011,7 +1170,7 @@ async def create_diagnosis(image: UploadFile = File(...),
     if image.content_type not in ALLOWED_IMAGE_TYPES:
         raise err(415, "unsupported_image_type")
     if plot_id:
-        get_owned_plot(db, user, plot_id)
+        get_owned_plot(db, user, plot_id, write=True)
     data = await image.read()
     if len(data) > settings.max_upload_bytes:
         raise err(413, "image_too_large")
@@ -1257,7 +1416,7 @@ def put_translation(locale: str, key: str, payload: schemas.TranslationPut,
 
 
 @app.get("/api/v1/admin/users", response_model=list[schemas.UserOut])
-def admin_users(user: models.User = Depends(require_roles("platform_administrator")),
+def admin_users(user: models.User = Depends(require_roles(*models.ADMIN_ROLES)),
                 db: Session = Depends(get_db),
                 limit: int = Query(50), offset: int = Query(0)):
     return db.scalars(paginate(
@@ -1280,7 +1439,7 @@ def admin_patch_user(user_id: str, payload: schemas.AdminUserPatch,
 
 
 @app.get("/api/v1/admin/audit")
-def admin_audit(user: models.User = Depends(require_roles("platform_administrator")),
+def admin_audit(user: models.User = Depends(require_roles(*models.ADMIN_ROLES)),
                 db: Session = Depends(get_db),
                 limit: int = Query(50), offset: int = Query(0)):
     rows = db.scalars(paginate(
@@ -1607,15 +1766,18 @@ def search(q: str = Query(..., min_length=1),
            db: Session = Depends(get_db)):
     like = f"%{q}%"
     needle = q.strip().lower()
+    farm_ids = accessible_farm_ids(db, user)
     farms = db.scalars(select(models.Farm).where(
-        models.Farm.owner_id == user.id,
+        models.Farm.id.in_(farm_ids or [""]),
         or_(models.Farm.name.ilike(like), models.Farm.location.ilike(like),
             models.Farm.district.ilike(like)))).all()
     plots = db.scalars(select(models.Plot).join(models.Farm).where(
-        models.Farm.owner_id == user.id,
+        models.Farm.id.in_(farm_ids or [""]),
         or_(models.Plot.name.ilike(like), models.Plot.crop.ilike(like)))).all()
     tasks = db.scalars(select(models.Task).where(
-        models.Task.owner_id == user.id, models.Task.title.ilike(like))).all()
+        or_(models.Task.owner_id == user.id,
+            models.Task.farm_id.in_(farm_ids or [""])),
+        models.Task.title.ilike(like))).all()
     diagnoses = db.scalars(select(models.Diagnosis).where(
         models.Diagnosis.user_id == user.id,
         or_(models.Diagnosis.status.ilike(like),
@@ -1952,7 +2114,7 @@ def patch_expert_request(request_id: str, payload: schemas.ExpertRequestPatch,
 
 
 @app.get("/api/v1/admin/stats")
-def admin_stats(user: models.User = Depends(require_roles("platform_administrator")),
+def admin_stats(user: models.User = Depends(require_roles(*models.ADMIN_ROLES)),
                 db: Session = Depends(get_db)):
     def count(model) -> int:
         return db.scalar(select(func.count()).select_from(model)) or 0
@@ -2043,8 +2205,7 @@ def _month_buckets(rows, months: int = 6) -> list[dict]:
 
 def _analytics_summary(db: Session, user: models.User) -> dict:
     """Own-data analytics only; every number comes from the database."""
-    farm_ids = list(db.scalars(select(models.Farm.id)
-                               .where(models.Farm.owner_id == user.id)).all())
+    farm_ids = accessible_farm_ids(db, user)
     plots = db.scalar(select(func.count()).select_from(models.Plot)
                       .where(models.Plot.farm_id.in_(farm_ids))) if farm_ids else 0
     tasks = db.scalars(select(models.Task)
@@ -2231,7 +2392,12 @@ ALERT_RULES = (
 @app.post("/api/v1/farms/{farm_id}/alerts/check")
 def check_farm_alerts(farm_id: str, user: models.User = Depends(current_user),
                       db: Session = Depends(get_db)):
-    farm = get_owned_farm(db, user, farm_id)
+    if user.role == "iot_administrator":
+        farm = db.get(models.Farm, farm_id)
+        if farm is None:
+            raise err(404, "farm_not_found")
+    else:
+        farm = get_owned_farm(db, user, farm_id, write=True)
     devices = db.scalars(
         select(models.Device).join(models.Plot)
         .where(models.Plot.farm_id == farm.id)).all()
@@ -2349,7 +2515,7 @@ def create_finance(payload: schemas.FinanceRecordCreate,
                    user: models.User = Depends(current_user),
                    db: Session = Depends(get_db)):
     if payload.farm_id:
-        get_owned_farm(db, user, payload.farm_id)
+        get_owned_farm(db, user, payload.farm_id, write=True)
     rec = models.FinanceRecord(user_id=user.id, **payload.model_dump())
     db.add(rec); db.flush()
     activity(db, user.id, "finance_record_created", "finance_record", rec.id,
@@ -2422,7 +2588,7 @@ def patch_finance(record_id: str, payload: schemas.FinanceRecordUpdate,
     rec = _own_finance(db, user, record_id)
     data = payload.model_dump(exclude_unset=True)
     if data.get("farm_id"):
-        get_owned_farm(db, user, data["farm_id"])
+        get_owned_farm(db, user, data["farm_id"], write=True)
     for key, value in data.items():
         setattr(rec, key, value)
     db.commit(); db.refresh(rec)
@@ -2442,7 +2608,7 @@ def create_harvest(payload: schemas.HarvestRecordCreate,
                    user: models.User = Depends(current_user),
                    db: Session = Depends(get_db)):
     if payload.plot_id:
-        get_owned_plot(db, user, payload.plot_id)
+        get_owned_plot(db, user, payload.plot_id, write=True)
     rec = models.HarvestRecord(user_id=user.id, **payload.model_dump())
     db.add(rec); db.flush()
     activity(db, user.id, "harvest_record_created", "harvest_record", rec.id,
@@ -2500,7 +2666,7 @@ def patch_harvest(record_id: str, payload: schemas.HarvestRecordUpdate,
     rec = _own_harvest(db, user, record_id)
     data = payload.model_dump(exclude_unset=True)
     if data.get("plot_id"):
-        get_owned_plot(db, user, data["plot_id"])
+        get_owned_plot(db, user, data["plot_id"], write=True)
     for key, value in data.items():
         setattr(rec, key, value)
     db.commit(); db.refresh(rec)
@@ -2594,7 +2760,7 @@ async def import_soil_csv(file: UploadFile = File(...),
             if not data.get("plot_id"):
                 raise ValueError("plot_id is required")
             payload = schemas.SoilSampleCreate(**data)
-            get_owned_plot(db, user, payload.plot_id)
+            get_owned_plot(db, user, payload.plot_id, write=True)
             # Savepoint per row: one bad row must not roll back earlier rows.
             with db.begin_nested():
                 sample = models.SoilSample(**payload.model_dump())
@@ -2959,7 +3125,7 @@ async def restore_backup(file: UploadFile = File(...),
 def create_calibration(device_id: str, payload: schemas.CalibrationCreate,
                        user: models.User = Depends(current_user),
                        db: Session = Depends(get_db)):
-    device = _own_device(db, user, device_id)
+    device = _own_device(db, user, device_id, write=True)
     record = models.CalibrationRecord(
         device_id=device.id, metric=payload.metric.strip(),
         reference_value=payload.reference_value,

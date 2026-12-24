@@ -1,4 +1,4 @@
-# Chiya Sathi — honest status
+# KrishiSathi — honest status
 
 Snapshot for the local ZIP delivery. Statuses use the master prompt's own
 vocabulary. **Nothing below claims a test, deployment or publication that did
@@ -113,14 +113,10 @@ was not run in the build environment, it says so.
 - [x] Live December seasonal calendar; search type filter; test
       notification
 
-## Phase-5 remaining list (23 Dec 2026)
+## Phase-5 mobile finance/harvest
 
-Partial until parent integration records executed verification:
-
-- [ ] Mobile finance (`GET/POST /finance`, `GET /finance/summary`)
-      payload/labels verified against landed backend
-- [ ] Mobile harvest (`GET/POST /harvest`) payload/labels verified
-      against landed backend
+- [x] Parent-verified with phase-5 integration (backend 33 tests, live
+      finance balance and harvest summary; web client field mapping checked)
 
 ## Deferred / blocked on external things
 
@@ -176,7 +172,7 @@ the dashboard labels simulated data as simulated.
 - Backend pytest 33 passed; i18n 564 keys; web+mobile typecheck; web build passed; WCAG AA contrast fixes.
 - Live: finance income 15000/expense 4000/balance 11000, harvest 120.5 kg tea, backup.json keys with Cache-Control no-store + X-Frame-Options DENY. Finance/harvest date defaults to today; web client maps entry_type/description/entry_date and quality/harvest_date to backend fields.
 
-## Phase-6 additions (23 Dec 2026, Partial until parent verifies)
+## Phase-6 additions (23 Dec 2026, parent-verified below)
 - Mobile: profile avatar from `preferences.avatar_url` (initials fallback) on dashboard + settings; hidden `/weather` forecast screen (current + forecast, honest not-configured state); mobile typecheck passed. Not device tested.
 - Docs: phase-5 marked parent-verified (backend 33, i18n 564, live finance/harvest/backup/headers); `docs/DISSERTATION_EVIDENCE_PACK.md` outline added (mapping only, no dissertation writing).
 
@@ -184,10 +180,28 @@ the dashboard labels simulated data as simulated.
 - Backend pytest 39 passed; i18n 568 keys; web+mobile typecheck; web build passed. Load smoke 20/20 HTTP 200.
 - Live: recommendations pending_tasks(medium)+seasonal(low) with reasons, search blight -> 2 diseases + 1 lesson, forecast honest not_configured without key, audit CSV export, avatar upload.
 
-## Phase-7 additions (23 Dec 2026, Partial until parent verifies)
-- Mobile: task repeat action (↻, +7 days, offline-queue fallback) and expert queue for expert/admin roles (all requests, open first, reply + status controls; farmers now see expert replies). Mobile typecheck passed. Not device tested.
-- Docs: phase-6 marked parent-verified (backend 39, i18n 568, live recommendations/search/forecast/audit/avatar, load smoke 20/20).
+## Phase-7 additions (23 Dec 2026, parent-verified below)
+- Mobile: task repeat action and expert queue for expert/admin roles.
+  Mobile typecheck passed. Not device tested.
 
 ## Phase-7 integration verification (23 Dec 2026)
 - Backend pytest 44 passed; i18n 591 keys; web+mobile typecheck; web build passed.
 - Live: task repeat created 3 weekly copies, ICS export 5 events, calibration offset -0.35 computed, expert queue endpoint OK. Web calibration offset/scale adapted to backend reference/measured.
+
+## Final documentation and acceptance boundary (23 Dec 2026)
+- User manual: [USER_MANUAL.md](USER_MANUAL.md) — farmer, farm manager,
+  expert, agricultural/IoT/platform administrator guides, all major sections,
+  local logins, safety and troubleshooting.
+- Final acceptance: [docs/FINAL_ACCEPTANCE_CHECKLIST.md](docs/FINAL_ACCEPTANCE_CHECKLIST.md).
+- Security: [docs/security/SECURITY_CHECKLIST.md](docs/security/SECURITY_CHECKLIST.md).
+- Local application is ready for user review/local deployment testing.
+  Public production sign-off remains blocked on external items: physical
+  hardware, store/cloud publishing, live weather key, Nepal model validation,
+  independent penetration test, production TLS/database/secrets/monitoring,
+  real-device testing, payments, farmer pilot, dissertation and business launch.
+
+## FINAL integration verification (23 Dec 2026)
+- Backend pytest 53 passed (incl. 9 role-matrix tests); ML 4 passed; i18n 605 keys en/ne/hi; web+mobile typecheck; web build passed.
+- Live login every role: farmer/manager farms=1 admin 403 queue 403; expert queue 200; agri-admin stats+queue 200; iot-admin restricted; platform admin all 200.
+- Deployment package: infrastructure/docker/docker-compose.prod.yml (PostGIS/Redis/Mosquitto/ML/API/web/Caddy), DEPLOYMENT.md, .env.production.example, backup/restore scripts, CI. Docker not executed here (unavailable); YAML validated, first-boot smoke checks in guide.
+- Production startup refuses weak JWT/SQLite/wildcard CORS/privileged registration.

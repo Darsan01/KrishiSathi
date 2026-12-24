@@ -1,4 +1,4 @@
-# KrishiSathi — Web app
+# Chiya Sathi — Web app
 
 Next.js (App Router) + React + TypeScript + Tailwind CSS dashboard.
 Runs locally only; no app-store publishing involved.

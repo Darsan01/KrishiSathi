@@ -49,8 +49,14 @@ trust the seed output if it prints different credentials).
   wider search, recommendations v2, weather forecast (key-gated), audit
   CSV export, offline task queue, dissertation evidence-pack outline —
   backend 39 tests, i18n 568 keys, load smoke 20/20, evidence in STATUS.md
-- Phase-7 in progress (Partial until verified): mobile task repeat,
-  mobile expert queue
+- Phase-7 additions (parent-verified 23 Dec 2026): recurring tasks,
+  ICS calendar export, backup restore, sensor calibration, expert queue
+  assignment, verified-diagnosis export — backend 44 tests, i18n 591 keys,
+  live repeat/ICS/calibration/queue, evidence in STATUS.md
+- Final guides: [USER_MANUAL.md](USER_MANUAL.md),
+  [REVIEW_GUIDE.md](REVIEW_GUIDE.md),
+  [docs/FINAL_ACCEPTANCE_CHECKLIST.md](docs/FINAL_ACCEPTANCE_CHECKLIST.md),
+  [docs/security/SECURITY_CHECKLIST.md](docs/security/SECURITY_CHECKLIST.md)
 - Full internationalisation: English, Nepali, Hindi — every user-facing
   string comes from central translation keys, never hardcoded
 - Offline-aware mobile experience with visible sync status

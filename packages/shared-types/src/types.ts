@@ -58,6 +58,20 @@ export interface Farm {
   created_at?: string;
 }
 
+export type FarmMemberRole = "farm_manager" | "viewer";
+export interface FarmMember {
+  id: string;
+  farm_id?: string;
+  user_id?: string;
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+  name?: string;
+  role: FarmMemberRole | string;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
 export interface Plot {
   id: string;
   farm_id: string;
