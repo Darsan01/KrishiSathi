@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "scheme": "chiyasathi",
     "userInterfaceStyle": "automatic",
-    "splash": { "backgroundColor": "#238b43" },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "np.chiyasathi.app",
@@ -18,8 +17,15 @@
     },
     "android": {
       "package": "np.chiyasathi.app",
-      "adaptiveIcon": { "backgroundColor": "#238b43" },
-      "permissions": ["CAMERA", "READ_MEDIA_IMAGES", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+      "adaptiveIcon": {
+        "backgroundColor": "#238b43"
+      },
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -36,8 +42,16 @@
         {
           "locationWhenInUsePermission": "Chiya Sathi uses your location only when you tap to save farm coordinates."
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#238b43"
+        }
       ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }
