@@ -158,6 +158,8 @@ function download(filename: string, content: string, type: string) {
 const numOrUndef = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
 export default function Home() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const [locale, setLocale] = useState<Locale>("en");
   const t = useMemo(() => createTranslator(locale), [locale]);
   const [section, setSection] = useState<Section>("dashboard");
@@ -361,6 +363,7 @@ export default function Home() {
     </div>
   );
 
+  if (!mounted) return <main className="mx-auto flex min-h-screen max-w-6xl items-center justify-center p-6"><p className="text-2xl font-extrabold">🌱 {t("app.name")}</p></main>;
   if (!entered) {
     return (
       <main className="mx-auto flex min-h-screen max-w-6xl flex-col justify-center gap-8 p-6 lg:flex-row lg:items-center">
