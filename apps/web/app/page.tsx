@@ -21,6 +21,7 @@ import type {
   FinanceEntry, FinanceSummary, HarvestEntry, HarvestSummary, SoilImportResult,
   SearchType, Role, DeviceCalibration, FarmMember, FarmMemberRole,
 } from "@chiya/shared-types";
+import { AdvancedSection } from "./advanced";
 import {
   validateEmail, validatePassword, validatePh, validateRequired,
 } from "@chiya/shared-validation";
@@ -29,7 +30,7 @@ type Section =
   | "dashboard" | "farms" | "scan" | "sensors" | "soil" | "tasks" | "weather"
   | "expert" | "community" | "marketplace" | "learning" | "analytics"
   | "notifications" | "activity" | "search" | "assistant" | "settings" | "admin"
-  | "diseases" | "calendar" | "tools" | "finance" | "harvest";
+  | "diseases" | "calendar" | "tools" | "finance" | "harvest" | "advanced";
 
 interface Prefs {
   theme: "system" | "light" | "dark";
@@ -85,6 +86,7 @@ const NAV: { id: Section; key: string; icon: string }[] = [
   { id: "finance", key: "nav.finance", icon: "💰" },
   { id: "harvest", key: "nav.harvest", icon: "🌾" },
   { id: "analytics", key: "nav.analytics", icon: "📊" },
+  { id: "advanced", key: "nav.advanced", icon: "🛰" },
   { id: "notifications", key: "nav.notifications", icon: "🔔" },
   { id: "activity", key: "nav.activity", icon: "🕘" },
   { id: "settings", key: "nav.settings", icon: "⚙" },
@@ -97,14 +99,14 @@ const ROLE_SECTIONS: Record<string, Section[]> = {
   farmer: ALL_SECTIONS.filter((x) => x !== "admin"),
   farm_manager: ALL_SECTIONS.filter((x) => x !== "admin"),
   agricultural_expert: ["dashboard", "farms", "scan", "soil", "weather", "assistant",
-    "expert", "community", "learning", "diseases", "calendar", "notifications",
+    "expert", "community", "learning", "diseases", "calendar", "advanced", "notifications",
     "activity", "settings"],
   expert: ["dashboard", "farms", "scan", "soil", "weather", "assistant",
-    "expert", "community", "learning", "diseases", "calendar", "notifications",
+    "expert", "community", "learning", "diseases", "calendar", "advanced", "notifications",
     "activity", "settings"],
-  iot_administrator: ["dashboard", "farms", "sensors", "weather", "analytics",
+  iot_administrator: ["dashboard", "farms", "sensors", "weather", "analytics", "advanced",
     "notifications", "activity", "settings"],
-  iot_admin: ["dashboard", "farms", "sensors", "weather", "analytics",
+  iot_admin: ["dashboard", "farms", "sensors", "weather", "analytics", "advanced",
     "notifications", "activity", "settings"],
   agricultural_administrator: ALL_SECTIONS,
   agri_admin: ALL_SECTIONS,
@@ -628,6 +630,9 @@ export default function Home() {
       case "learning": return <LearningSection t={t} api={api} setError={setError} setMessage={setMessage} fail={fail} fmtNum={fmtNum} />;
       case "analytics": return <AnalyticsSection t={t} api={api} farms={farms} tasks={tasks}
         diagnoses={diagnoses} fmtNum={fmtNum} setError={setError} fail={fail} />;
+      case "advanced": return <AdvancedSection t={t} api={api} farms={farms} plots={plots}
+        selectedFarmId={selectedFarmId} setSelectedFarmId={setSelectedFarmId}
+        setError={setError} setMessage={setMessage} fail={fail} fmtNum={fmtNum} fmtDate={fmtDate} />;
       case "notifications": return (
         <div className="space-y-6"><h2 className="text-3xl font-extrabold">{t("notifications.title")}</h2>
           <div className="card flex flex-wrap items-center gap-3">

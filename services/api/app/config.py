@@ -61,6 +61,12 @@ class Settings:
     weather_api_key: str | None = field(
         default_factory=lambda: os.getenv("OPENWEATHER_API_KEY") or os.getenv("WEATHER_API_KEY") or None
     )
+    # Copernicus Data Space credentials: unset => satellite feature reports
+    # not_configured; observations can still be imported with provenance.
+    copernicus_client_id: str | None = field(
+        default_factory=lambda: os.getenv("COPERNICUS_CLIENT_ID") or None)
+    copernicus_client_secret: str | None = field(
+        default_factory=lambda: os.getenv("COPERNICUS_CLIENT_SECRET") or None)
     ml_service_url: str = field(default_factory=lambda: os.getenv("ML_SERVICE_URL", "http://127.0.0.1:8001"))
     weather_provider: str = field(default_factory=lambda: os.getenv("WEATHER_PROVIDER", "openweathermap"))
     upload_dir: Path = field(

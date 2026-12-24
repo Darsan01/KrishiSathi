@@ -554,3 +554,75 @@ export interface DeviceCalibration {
   created_at?: string;
   [key: string]: unknown;
 }
+
+/* Advanced agricultural intelligence (all payloads defensive: backend may add fields) */
+export interface SoilLabReport {
+  id: string; plot_id?: string | null; farm_id?: string | null;
+  laboratory_name?: string | null; lab_name?: string | null;
+  sampled_at?: string | null; sampling_date?: string | null; sample_date?: string | null;
+  depth_cm?: number | null; sampling_depth_cm?: number | null;
+  latitude?: number | null; longitude?: number | null;
+  ph?: number | null; organic_matter_percent?: number | null;
+  nitrogen?: number | null; phosphorus?: number | null; potassium?: number | null;
+  ec?: number | null; source?: string | null; measurement_source?: string | null;
+  parameters?: Record<string, unknown> | null; notes?: string | null;
+  created_at?: string; [key: string]: unknown;
+}
+export interface SoilLabCompare {
+  plot_id?: string; laboratory?: SoilLabReport[] | Record<string, unknown>;
+  sensor?: Record<string, unknown> | null; comparisons?: Record<string, unknown>[];
+  message_key?: string; [key: string]: unknown;
+}
+export interface GisSummary {
+  farm_id?: string; area_ha?: number | null; boundary?: unknown;
+  plots?: Record<string, unknown>[]; elevation_m?: number | null;
+  slope_percent?: number | null; aspect?: string | number | null;
+  source?: string | null; resolution?: string | null; message_key?: string;
+  [key: string]: unknown;
+}
+export interface SatelliteStatus {
+  status?: string; configured?: boolean; provider?: string | null;
+  message_key?: string; [key: string]: unknown;
+}
+export interface SatelliteObservation {
+  id: string; plot_id?: string | null; observed_at?: string | null;
+  observation_date?: string | null; ndvi?: number | null; ndmi?: number | null;
+  cloud_cover_percent?: number | null; cloud_coverage?: number | null;
+  source?: string | null; [key: string]: unknown;
+}
+export interface SatelliteTrend {
+  plot_id?: string; observations?: SatelliteObservation[];
+  points?: SatelliteObservation[]; trend?: string | null;
+  message_key?: string; [key: string]: unknown;
+}
+export interface DiseaseRisk {
+  plot_id?: string; risk_level?: string | null; level?: string | null;
+  completeness?: number | null; data_completeness?: number | null;
+  explanation?: string | null; explanation_key?: string | null;
+  factors?: Record<string, unknown>[] | string[]; conditions?: Record<string, unknown>;
+  recommendation?: string | null; recommendation_key?: string | null;
+  message_key?: string; [key: string]: unknown;
+}
+export interface IrrigationRecord {
+  id: string; plot_id?: string | null; farm_id?: string | null;
+  started_at?: string | null; date?: string | null; duration_minutes?: number | null;
+  water_litres?: number | null; water_volume_litres?: number | null;
+  method?: string | null; notes?: string | null; created_at?: string;
+  [key: string]: unknown;
+}
+export interface IrrigationRecommendation {
+  plot_id?: string; recommendation?: string | null; message_key?: string;
+  soil_moisture?: number | null; mode?: string | null; [key: string]: unknown;
+}
+export interface RelayStatus {
+  status?: string | null; state?: string | null; enabled?: boolean;
+  mode?: string | null; message_key?: string; [key: string]: unknown;
+}
+export interface YieldAnalytics {
+  farm_id?: string; total_kg?: number | null; total_revenue?: number | null;
+  revenue?: number | null; total_cost?: number | null; costs?: number | null;
+  profit?: number | null; profitability?: number | null;
+  forecast_status?: string | null; forecast?: unknown; message_key?: string;
+  by_plot?: Record<string, unknown>[]; by_season?: Record<string, unknown>[];
+  [key: string]: unknown;
+}

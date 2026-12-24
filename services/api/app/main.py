@@ -155,6 +155,26 @@ def _ensure_phase2_columns() -> None:
 _ensure_phase2_columns()
 
 
+def _ensure_enhancement_columns() -> None:
+    """Boundary/aspect columns on pre-existing local DBs."""
+    from sqlalchemy import inspect, text
+    wanted = {"farms": {"boundary_geojson": "TEXT"},
+              "plots": {"boundary_geojson": "TEXT", "aspect_deg": "FLOAT"}}
+    with engine.begin() as conn:
+        inspector = inspect(conn)
+        tables = set(inspector.get_table_names())
+        for table, columns in wanted.items():
+            if table not in tables:
+                continue
+            existing = {c["name"] for c in inspector.get_columns(table)}
+            for name, ddl in columns.items():
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
+_ensure_enhancement_columns()
+
+
 # --- helpers -----------------------------------------------------------------
 def err(status: int, code: str, message_key: str = "common.error") -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message_key": message_key})
@@ -3227,3 +3247,594 @@ def export_verified_diagnoses(
     return Response(content=buffer.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition":
                              "attachment; filename=verified-diagnoses.csv"})
+
+
+# --- Enhancements (soil lab, GIS, satellite, disease risk, irrigation, yield)
+# Honesty rules: laboratory values are never mixed with sensor estimates;
+# vegetation indices are not diagnoses; disease risk is environmental
+# favourability only, never a confirmed outbreak; irrigation is
+# recommendation-only unless automatic control is explicitly configured
+# (it is not, by default); yield forecast needs real history.
+
+def _latest_reading(db: Session, plot_id: str, metric: str):
+    return db.scalar(
+        select(models.SensorReading)
+        .join(models.Device, models.SensorReading.device_id == models.Device.id)
+        .where(models.Device.plot_id == plot_id,
+               models.SensorReading.metric == metric)
+        .order_by(models.SensorReading.recorded_at.desc()).limit(1))
+
+
+def _reading_out(reading) -> dict | None:
+    if reading is None:
+        return None
+    return {"metric": reading.metric, "value": reading.value,
+            "unit": reading.unit,
+            "recorded_at": reading.recorded_at.isoformat(),
+            "source": "iot_sensor", "is_simulated": reading.is_simulated,
+            "quality": reading.quality}
+
+
+# 1) Soil laboratory integration ---------------------------------------------
+@app.post("/api/v1/soil-lab-reports", status_code=201,
+          response_model=schemas.SoilLabReportOut)
+def create_soil_lab_report(payload: schemas.SoilLabReportCreate,
+                           user: models.User = Depends(current_user),
+                           db: Session = Depends(get_db)):
+    if payload.plot_id:
+        plot = get_owned_plot(db, user, payload.plot_id, write=True)
+        payload.farm_id = payload.farm_id or plot.farm_id
+    if payload.farm_id:
+        get_owned_farm(db, user, payload.farm_id, write=True)
+    report = models.SoilLabReport(owner_id=user.id, source="laboratory",
+                                  **payload.model_dump())
+    db.add(report)
+    audit(db, user.id, "soil_lab.create", "soil_lab_report", None,
+          {"plot_id": payload.plot_id})
+    db.commit(); db.refresh(report)
+    return report
+
+
+@app.get("/api/v1/soil-lab-reports",
+         response_model=list[schemas.SoilLabReportOut])
+def list_soil_lab_reports(user: models.User = Depends(current_user),
+                          db: Session = Depends(get_db),
+                          plot_id: str | None = None):
+    farm_ids = accessible_farm_ids(db, user)
+    q = select(models.SoilLabReport).where(
+        or_(models.SoilLabReport.owner_id == user.id,
+            models.SoilLabReport.farm_id.in_(farm_ids or [""])))
+    if is_platform_admin(user):
+        q = select(models.SoilLabReport)
+    if plot_id:
+        get_owned_plot(db, user, plot_id)
+        q = q.where(models.SoilLabReport.plot_id == plot_id)
+    return db.scalars(q.order_by(
+        models.SoilLabReport.sample_date.desc().nullslast(),
+        models.SoilLabReport.created_at.desc()).limit(200)).all()
+
+
+@app.post("/api/v1/soil-lab-reports/upload", status_code=201,
+          response_model=schemas.SoilLabReportOut)
+async def upload_soil_lab_report(
+        file: UploadFile = File(...), plot_id: str | None = Form(None),
+        lab_name: str | None = Form(None),
+        user: models.User = Depends(current_user),
+        db: Session = Depends(get_db)):
+    """Store report file as an UNCONFIRMED draft. No values are extracted
+    or claimed; the farmer confirms parameters via PATCH .../confirm."""
+    farm_id = None
+    if plot_id:
+        plot = get_owned_plot(db, user, plot_id, write=True)
+        farm_id = plot.farm_id
+    allowed = {"application/pdf": ".pdf", **IMAGE_TYPES}
+    if file.content_type not in allowed:
+        raise err(415, "unsupported_report_type")
+    data = await file.read()
+    if not data:
+        raise err(422, "empty_file")
+    if len(data) > 10 * 1024 * 1024:
+        raise err(413, "file_too_large")
+    if file.content_type == "application/pdf" and not data.startswith(b"%PDF"):
+        raise err(415, "unsupported_report_type")
+    if file.content_type in _IMAGE_MAGIC and not _IMAGE_MAGIC[file.content_type](data):
+        raise err(415, "unsupported_report_type")
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"soil-lab-{uuid.uuid4()}{allowed[file.content_type]}"
+    (settings.upload_dir / filename).write_bytes(data)
+    report = models.SoilLabReport(
+        owner_id=user.id, farm_id=farm_id, plot_id=plot_id,
+        lab_name=lab_name, parameters={}, source="laboratory",
+        confirmed=False, report_filename=filename)
+    db.add(report)
+    audit(db, user.id, "soil_lab.upload", "soil_lab_report", None,
+          {"filename": filename})
+    db.commit(); db.refresh(report)
+    return report
+
+
+@app.patch("/api/v1/soil-lab-reports/{report_id}/confirm",
+           response_model=schemas.SoilLabReportOut)
+def confirm_soil_lab_report(report_id: str, payload: schemas.SoilLabConfirm,
+                            user: models.User = Depends(current_user),
+                            db: Session = Depends(get_db)):
+    report = db.get(models.SoilLabReport, report_id)
+    if report is None:
+        raise err(404, "report_not_found")
+    if report.owner_id != user.id and not is_platform_admin(user):
+        raise err(403, "forbidden")
+    report.parameters = payload.parameters
+    if payload.lab_name:
+        report.lab_name = payload.lab_name
+    if payload.sample_date:
+        report.sample_date = payload.sample_date
+    if payload.depth_cm is not None:
+        report.depth_cm = payload.depth_cm
+    report.confirmed = True
+    audit(db, user.id, "soil_lab.confirm", "soil_lab_report", report.id)
+    db.commit(); db.refresh(report)
+    return report
+
+
+@app.get("/api/v1/soil-lab-reports/compare")
+def compare_soil_lab(plot_id: str,
+                     user: models.User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    """Historical lab reports + latest lab vs latest IoT, source-labelled
+    and never merged into one value."""
+    get_owned_plot(db, user, plot_id)
+    reports = db.scalars(select(models.SoilLabReport).where(
+        models.SoilLabReport.plot_id == plot_id,
+        models.SoilLabReport.confirmed.is_(True)).order_by(
+        models.SoilLabReport.sample_date.asc().nullsfirst(),
+        models.SoilLabReport.created_at.asc())).all()
+    latest_lab = reports[-1] if reports else None
+    return {
+        "plot_id": plot_id,
+        "historical_laboratory": [
+            schemas.SoilLabReportOut.model_validate(r).model_dump(mode="json")
+            for r in reports],
+        "latest_laboratory": (
+            {"source": "laboratory", "lab_name": latest_lab.lab_name,
+             "sample_date": latest_lab.sample_date.isoformat()
+             if latest_lab.sample_date else None,
+             "depth_cm": latest_lab.depth_cm,
+             "parameters": latest_lab.parameters}
+            if latest_lab else None),
+        "latest_iot": {
+            "soil_ph": _reading_out(_latest_reading(db, plot_id, "soil_ph")),
+            "soil_moisture": _reading_out(
+                _latest_reading(db, plot_id, "soil_moisture")),
+        },
+        "note_key": "soil_lab.sources_not_mixed",
+        "references": [
+            "Laboratory values: accredited lab report supplied by farmer.",
+            "Sensor values: IoT estimate, quality/simulated flags shown; "
+            "cheap pH/NPK probes need lab calibration."],
+    }
+
+
+# 2) GIS foundations ----------------------------------------------------------
+def _validate_polygon(geojson: dict) -> list:
+    """Return exterior ring [[lon,lat],...] or raise 422."""
+    geom = geojson
+    if isinstance(geom, dict) and geom.get("type") == "Feature":
+        geom = geom.get("geometry") or {}
+    if not isinstance(geom, dict) or geom.get("type") != "Polygon":
+        raise err(422, "invalid_geojson_polygon")
+    coords = geom.get("coordinates")
+    if not isinstance(coords, list) or not coords or \
+            not isinstance(coords[0], list) or len(coords[0]) < 4:
+        raise err(422, "invalid_geojson_polygon")
+    ring = coords[0]
+    for point in ring:
+        if not isinstance(point, (list, tuple)) or len(point) < 2 or \
+                not all(isinstance(v, (int, float)) for v in point[:2]) or \
+                not (-180 <= point[0] <= 180) or not (-90 <= point[1] <= 90):
+            raise err(422, "invalid_geojson_polygon")
+    return ring
+
+
+def _polygon_area_ha(ring: list) -> float:
+    """Shoelace area on a local equirectangular projection. ESTIMATED —
+    labelled as such; not a surveyed/legal area."""
+    if len(ring) < 4:
+        return 0.0
+    lat0 = math.radians(sum(p[1] for p in ring) / len(ring))
+    pts = [(math.radians(p[0]) * 6371000 * math.cos(lat0),
+            math.radians(p[1]) * 6371000) for p in ring]
+    area = 0.0
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+        area += x1 * y2 - x2 * y1
+    return round(abs(area) / 2 / 10000, 4)
+
+
+def _boundary_out(boundary_geojson: str | None) -> dict:
+    if not boundary_geojson:
+        return {"boundary_geojson": None, "area_ha_estimated": None,
+                "area_source": "not_recorded"}
+    geojson = json.loads(boundary_geojson)
+    return {"boundary_geojson": geojson,
+            "area_ha_estimated": _polygon_area_ha(_validate_polygon(geojson)),
+            "area_source": "estimated_from_boundary_shoelace"}
+
+
+@app.put("/api/v1/farms/{farm_id}/boundary")
+def put_farm_boundary(farm_id: str, payload: schemas.BoundaryUpdate,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    farm = get_owned_farm(db, user, farm_id, write=True)
+    _validate_polygon(payload.boundary_geojson)
+    farm.boundary_geojson = json.dumps(payload.boundary_geojson)
+    audit(db, user.id, "gis.farm_boundary", "farm", farm.id)
+    db.commit()
+    return {"farm_id": farm.id, **_boundary_out(farm.boundary_geojson)}
+
+
+@app.get("/api/v1/farms/{farm_id}/boundary")
+def get_farm_boundary(farm_id: str,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    farm = get_owned_farm(db, user, farm_id)
+    return {"farm_id": farm.id, **_boundary_out(farm.boundary_geojson)}
+
+
+@app.put("/api/v1/plots/{plot_id}/boundary")
+def put_plot_boundary(plot_id: str, payload: schemas.BoundaryUpdate,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    plot = get_owned_plot(db, user, plot_id, write=True)
+    _validate_polygon(payload.boundary_geojson)
+    plot.boundary_geojson = json.dumps(payload.boundary_geojson)
+    audit(db, user.id, "gis.plot_boundary", "plot", plot.id)
+    db.commit()
+    return {"plot_id": plot.id, **_boundary_out(plot.boundary_geojson)}
+
+
+@app.get("/api/v1/plots/{plot_id}/boundary")
+def get_plot_boundary(plot_id: str,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    plot = get_owned_plot(db, user, plot_id)
+    return {"plot_id": plot.id, **_boundary_out(plot.boundary_geojson)}
+
+
+@app.get("/api/v1/gis/farms/{farm_id}")
+def gis_farm(farm_id: str, user: models.User = Depends(current_user),
+             db: Session = Depends(get_db)):
+    farm = get_owned_farm(db, user, farm_id)
+    plots = db.scalars(select(models.Plot).where(
+        models.Plot.farm_id == farm.id)).all()
+    return {
+        "farm": {"id": farm.id, "name": farm.name,
+                 "latitude": farm.latitude, "longitude": farm.longitude,
+                 "area_ha_recorded": farm.area_ha,
+                 **_boundary_out(farm.boundary_geojson)},
+        "plots": [{
+            "id": p.id, "name": p.name, "crop": p.crop,
+            "latitude": p.latitude, "longitude": p.longitude,
+            "area_ha_recorded": p.area_ha,
+            "elevation_m": p.elevation_m, "slope_deg": p.slope_deg,
+            "aspect_deg": p.aspect_deg,
+            "terrain_source": "farmer_recorded_not_measured",
+            **_boundary_out(p.boundary_geojson)} for p in plots],
+        "crs": "EPSG:4326 (WGS84 lon/lat)",
+        "note_key": "gis.estimated_not_surveyed",
+    }
+
+
+# 3) Satellite observations (import-only until provider configured) ----------
+@app.get("/api/v1/satellite/status")
+def satellite_status(user: models.User = Depends(current_user)):
+    configured = bool(settings.copernicus_client_id
+                      and settings.copernicus_client_secret)
+    return {"configured": configured,
+            "provider": "Copernicus Sentinel-2",
+            "status": "configured" if configured else "not_configured",
+            "message_key": "satellite.configured" if configured
+            else "satellite.not_configured",
+            "indices": ["NDVI", "NDMI"],
+            "typical_resolution_m": 10,
+            "disclaimer_key": "satellite.indices_not_diagnosis"}
+
+
+@app.post("/api/v1/satellite/observations", status_code=201,
+          response_model=schemas.SatelliteObservationOut)
+def import_satellite_observation(
+        payload: schemas.SatelliteObservationCreate,
+        user: models.User = Depends(current_user),
+        db: Session = Depends(get_db)):
+    """Import verified provider metadata only; source is required and no
+    observation is ever fabricated by the API."""
+    get_owned_plot(db, user, payload.plot_id, write=True)
+    obs = models.SatelliteObservation(imported_by=user.id,
+                                      **payload.model_dump())
+    db.add(obs)
+    audit(db, user.id, "satellite.import", "satellite_observation", None,
+          {"plot_id": payload.plot_id, "source": payload.source})
+    db.commit(); db.refresh(obs)
+    return obs
+
+
+@app.get("/api/v1/satellite/plots/{plot_id}/observations")
+def satellite_observations(plot_id: str,
+                           user: models.User = Depends(current_user),
+                           db: Session = Depends(get_db)):
+    get_owned_plot(db, user, plot_id)
+    rows = db.scalars(select(models.SatelliteObservation).where(
+        models.SatelliteObservation.plot_id == plot_id).order_by(
+        models.SatelliteObservation.observed_at.asc())).all()
+    return {
+        "plot_id": plot_id,
+        "observations": [
+            schemas.SatelliteObservationOut.model_validate(r)
+            .model_dump(mode="json") for r in rows],
+        "trend": [{"observed_at": r.observed_at.isoformat(),
+                   "ndvi": r.ndvi, "ndmi": r.ndmi,
+                   "cloud_cover_percent": r.cloud_cover_percent,
+                   "source": r.source} for r in rows],
+        "disclaimer_key": "satellite.indices_not_diagnosis",
+        "note": "Cloud cover and observation date affect comparability; "
+                "indices show vegetation condition, not confirmed disease "
+                "or soil values.",
+    }
+
+
+# 4) Disease early warning (environmental favourability only) ----------------
+# Configurable operational defaults, NOT disease-specific scientific
+# thresholds: prolonged leaf wetness + high humidity + warm temperatures
+# generally favour many foliar pathogens. Tune with local expert guidance;
+# a warning means "monitor / verify", never a confirmed outbreak.
+DISEASE_RISK_DEFAULTS = {
+    "leaf_wetness_high_pct": 60.0,
+    "humidity_high_pct": 85.0,
+    "temp_favourable_min_c": 18.0,
+    "temp_favourable_max_c": 30.0,
+    "rainfall_recent_mm": 5.0,
+}
+
+
+@app.get("/api/v1/disease-risk/plots/{plot_id}")
+def disease_risk(plot_id: str, user: models.User = Depends(current_user),
+                 db: Session = Depends(get_db)):
+    get_owned_plot(db, user, plot_id)
+    metrics = ["leaf_wetness", "humidity", "air_temperature", "rainfall"]
+    readings = {m: _latest_reading(db, plot_id, m) for m in metrics}
+    present = {m: r for m, r in readings.items() if r is not None}
+    completeness = round(len(present) / len(metrics), 2)
+    base = {"plot_id": plot_id,
+            "supporting_measurements": {
+                m: _reading_out(readings[m]) for m in metrics},
+            "data_completeness": completeness,
+            "thresholds": DISEASE_RISK_DEFAULTS,
+            "thresholds_note": "configurable operational defaults, not "
+                               "disease-specific scientific thresholds",
+            "confirmed_outbreak": False,
+            "disclaimer_key": "disease_risk.not_confirmed",
+            "recommendation_key": "disease_risk.monitor_and_verify"}
+    if completeness < 0.5:
+        return {**base, "level": "insufficient_data", "score": None,
+                "explanation_keys": ["disease_risk.insufficient_data"]}
+    d = DISEASE_RISK_DEFAULTS
+    score, reasons = 0, []
+    lw, hum = readings["leaf_wetness"], readings["humidity"]
+    temp, rain = readings["air_temperature"], readings["rainfall"]
+    if lw and lw.value >= d["leaf_wetness_high_pct"]:
+        score += 2; reasons.append("disease_risk.leaf_wetness_high")
+    if hum and hum.value >= d["humidity_high_pct"]:
+        score += 2; reasons.append("disease_risk.humidity_high")
+    if temp and d["temp_favourable_min_c"] <= temp.value <= d["temp_favourable_max_c"]:
+        score += 1; reasons.append("disease_risk.temperature_favourable")
+    if rain and rain.value >= d["rainfall_recent_mm"]:
+        score += 1; reasons.append("disease_risk.rainfall_recent")
+    level = "high" if score >= 5 else "moderate" if score >= 3 else "low"
+    return {**base, "level": level, "score": score,
+            "explanation_keys": reasons or ["disease_risk.conditions_low"]}
+
+
+# 5) Smart irrigation (recommendation-only default) ---------------------------
+@app.post("/api/v1/irrigation", status_code=201,
+          response_model=schemas.IrrigationRecordOut)
+def create_irrigation(payload: schemas.IrrigationRecordCreate,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    get_owned_plot(db, user, payload.plot_id, write=True)
+    data = payload.model_dump()
+    data["started_at"] = data["started_at"] or datetime.now(timezone.utc)
+    record = models.IrrigationRecord(owner_id=user.id, **data)
+    db.add(record)
+    audit(db, user.id, "irrigation.create", "irrigation_record", None,
+          {"plot_id": payload.plot_id})
+    db.commit(); db.refresh(record)
+    return record
+
+
+@app.get("/api/v1/irrigation",
+         response_model=list[schemas.IrrigationRecordOut])
+def list_irrigation(user: models.User = Depends(current_user),
+                    db: Session = Depends(get_db),
+                    plot_id: str | None = None):
+    if plot_id:
+        get_owned_plot(db, user, plot_id)
+        q = select(models.IrrigationRecord).where(
+            models.IrrigationRecord.plot_id == plot_id)
+    elif is_platform_admin(user):
+        q = select(models.IrrigationRecord)
+    else:
+        farm_ids = accessible_farm_ids(db, user)
+        plot_ids = db.scalars(select(models.Plot.id).where(
+            models.Plot.farm_id.in_(farm_ids or [""]))).all()
+        q = select(models.IrrigationRecord).where(
+            models.IrrigationRecord.plot_id.in_(plot_ids or [""]))
+    return db.scalars(q.order_by(
+        models.IrrigationRecord.started_at.desc()).limit(200)).all()
+
+
+def _get_irrigation(db, user, record_id, write=False):
+    record = db.get(models.IrrigationRecord, record_id)
+    if record is None:
+        raise err(404, "irrigation_not_found")
+    get_owned_plot(db, user, record.plot_id, write=write)
+    return record
+
+
+@app.patch("/api/v1/irrigation/{record_id}",
+           response_model=schemas.IrrigationRecordOut)
+def update_irrigation(record_id: str,
+                      payload: schemas.IrrigationRecordUpdate,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    record = _get_irrigation(db, user, record_id, write=True)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(record, key, value)
+    db.commit(); db.refresh(record)
+    return record
+
+
+@app.delete("/api/v1/irrigation/{record_id}")
+def delete_irrigation(record_id: str,
+                      user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    record = _get_irrigation(db, user, record_id, write=True)
+    db.delete(record); db.commit()
+    return {"deleted": True, "id": record_id}
+
+
+@app.get("/api/v1/irrigation/plots/{plot_id}/recommendation")
+def irrigation_recommendation(plot_id: str,
+                              user: models.User = Depends(current_user),
+                              db: Session = Depends(get_db)):
+    get_owned_plot(db, user, plot_id)
+    reading = _latest_reading(db, plot_id, "soil_moisture")
+    history = db.scalars(select(models.IrrigationRecord).where(
+        models.IrrigationRecord.plot_id == plot_id).order_by(
+        models.IrrigationRecord.started_at.desc()).limit(10)).all()
+    base = {"plot_id": plot_id, "mode": "recommendation_only",
+            "soil_moisture": _reading_out(reading),
+            "threshold_pct": settings.soil_moisture_low_pct,
+            "recent_irrigation": [
+                schemas.IrrigationRecordOut.model_validate(r)
+                .model_dump(mode="json") for r in history],
+            "total_water_litres_recorded": sum(
+                r.water_litres or 0 for r in history)}
+    if reading is None:
+        return {**base, "status": "insufficient_data",
+                "recommendation_key": "irrigation.insufficient_data"}
+    dry = reading.value < settings.soil_moisture_low_pct
+    return {**base, "status": "consider_irrigation" if dry else "adequate",
+            "recommendation_key": "irrigation.consider" if dry
+            else "irrigation.adequate"}
+
+
+@app.get("/api/v1/irrigation/relay/status")
+def relay_status(user: models.User = Depends(current_user)):
+    prefs = user.preferences or {}
+    return {"enabled": False, "mode": "recommendation_only",
+            "automatic_control": False,
+            "emergency_stopped": bool(prefs.get("irrigation_emergency_stop")),
+            "message_key": "irrigation.relay_not_enabled",
+            "safety": ["explicit user authorisation required",
+                       "manual override", "maximum operation limits",
+                       "sensor failure protection", "emergency shutdown",
+                       "device status confirmation"]}
+
+
+@app.post("/api/v1/irrigation/relay/emergency-stop")
+def relay_emergency_stop(user: models.User = Depends(current_user),
+                         db: Session = Depends(get_db)):
+    prefs = dict(user.preferences or {})
+    prefs["irrigation_emergency_stop"] = True
+    prefs["irrigation_automatic_control"] = False
+    user.preferences = prefs
+    audit(db, user.id, "irrigation.emergency_stop", "irrigation_relay", None)
+    db.commit()
+    return {"enabled": False, "mode": "recommendation_only",
+            "emergency_stopped": True}
+
+
+# 6) Harvest and yield analytics ----------------------------------------------
+@app.get("/api/v1/yield-analytics")
+def yield_analytics(farm_id: str | None = None,
+                    user: models.User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """Plot yield history, seasonal totals, quality, costs/revenue/profit
+    from the farmer's own records. Forecast only with >=6 harvest records
+    (simple moving average, experimental); otherwise insufficient_data —
+    no invented predictions."""
+    if farm_id:
+        get_owned_farm(db, user, farm_id)
+        farm_ids = [farm_id]
+    elif is_platform_admin(user):
+        farm_ids = db.scalars(select(models.Farm.id)).all()
+    else:
+        farm_ids = accessible_farm_ids(db, user)
+    plots = db.scalars(select(models.Plot).where(
+        models.Plot.farm_id.in_(farm_ids or [""]))).all()
+    plot_ids = [p.id for p in plots]
+    harvests = db.scalars(select(models.HarvestRecord).where(
+        models.HarvestRecord.plot_id.in_(plot_ids or [""])).order_by(
+        models.HarvestRecord.date.asc())).all()
+    finance_q = select(models.FinanceRecord).where(
+        models.FinanceRecord.farm_id.in_(farm_ids or [""]))
+    if not is_platform_admin(user):
+        # Finance is own-data: include records of farm owners/members only
+        # via farm link, but never another user's unlinked records.
+        finance_q = finance_q.where(or_(
+            models.FinanceRecord.user_id == user.id,
+            models.FinanceRecord.farm_id.in_(
+                accessible_farm_ids(db, user) or [""])))
+    finance = db.scalars(finance_q).all()
+
+    by_plot: dict[str, dict] = {}
+    for p in plots:
+        rows = [h for h in harvests if h.plot_id == p.id]
+        by_plot[p.id] = {
+            "plot_id": p.id, "plot_name": p.name, "crop": p.crop,
+            "total_kg": round(sum(h.quantity_kg for h in rows), 2),
+            "records": len(rows),
+            "history": [{"date": h.date.isoformat(), "crop": h.crop,
+                         "quantity_kg": h.quantity_kg,
+                         "quality_grade": h.quality_grade} for h in rows],
+        }
+    seasonal: dict[str, float] = {}
+    quality: dict[str, int] = {}
+    for h in harvests:
+        season = f"{h.date.year}-Q{(h.date.month - 1) // 3 + 1}"
+        seasonal[season] = round(seasonal.get(season, 0) + h.quantity_kg, 2)
+        if h.quality_grade:
+            quality[h.quality_grade] = quality.get(h.quality_grade, 0) + 1
+    costs: dict[str, float] = {}
+    revenue = 0.0
+    for f in finance:
+        if f.kind == "expense":
+            costs[f.category] = round(costs.get(f.category, 0) + f.amount, 2)
+        elif f.kind == "income":
+            revenue += f.amount
+    total_cost = round(sum(costs.values()), 2)
+    if len(harvests) >= 6:
+        last = [h.quantity_kg for h in harvests[-3:]]
+        forecast = {"status": "experimental",
+                    "method": "simple_moving_average_last_3",
+                    "next_harvest_kg_estimate": round(sum(last) / len(last), 2),
+                    "based_on_records": len(harvests),
+                    "disclaimer_key": "yield.forecast_experimental"}
+    else:
+        forecast = {"status": "insufficient_data",
+                    "based_on_records": len(harvests),
+                    "minimum_records": 6,
+                    "message_key": "yield.forecast_insufficient"}
+    return {
+        "farm_ids": farm_ids,
+        "plots": list(by_plot.values()),
+        "seasonal_totals_kg": seasonal,
+        "quality_counts": quality,
+        "total_harvest_kg": round(sum(h.quantity_kg for h in harvests), 2),
+        "costs_by_category": costs,
+        "labour_cost": costs.get("labour", costs.get("labor", 0)),
+        "fertiliser_cost": costs.get("fertiliser", costs.get("fertilizer", 0)),
+        "total_cost": total_cost,
+        "revenue": round(revenue, 2),
+        "profit": round(revenue - total_cost, 2),
+        "currency": finance[0].currency if finance else "NPR",
+        "forecast": forecast,
+    }

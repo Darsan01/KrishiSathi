@@ -614,3 +614,104 @@ class CalibrationOut(ORMModel):
 
 class ExpertAssignRequest(BaseModel):
     expert_id: str | None = None
+
+
+# --- Enhancements: soil lab / GIS / satellite / irrigation ------------------
+class SoilLabReportCreate(BaseModel):
+    farm_id: str | None = None
+    plot_id: str | None = None
+    lab_name: str | None = Field(default=None, max_length=200)
+    sample_date: date_type | None = None
+    depth_cm: float | None = Field(default=None, ge=0, le=500)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    parameters: dict = Field(default_factory=dict)
+    confirmed: bool = True  # manual entry = farmer-confirmed values
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class SoilLabConfirm(BaseModel):
+    parameters: dict = Field(default_factory=dict)
+    lab_name: str | None = Field(default=None, max_length=200)
+    sample_date: date_type | None = None
+    depth_cm: float | None = Field(default=None, ge=0, le=500)
+
+
+class SoilLabReportOut(ORMModel):
+    id: str
+    owner_id: str
+    farm_id: str | None
+    plot_id: str | None
+    lab_name: str | None
+    sample_date: date_type | None
+    depth_cm: float | None
+    latitude: float | None
+    longitude: float | None
+    parameters: dict
+    source: str
+    confirmed: bool
+    report_filename: str | None
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BoundaryUpdate(BaseModel):
+    boundary_geojson: dict  # GeoJSON Polygon or Feature wrapping one
+
+
+class SatelliteObservationCreate(BaseModel):
+    plot_id: str
+    observed_at: datetime
+    source: str = Field(min_length=1, max_length=200)
+    scene_id: str | None = Field(default=None, max_length=200)
+    ndvi: float | None = Field(default=None, ge=-1, le=1)
+    ndmi: float | None = Field(default=None, ge=-1, le=1)
+    cloud_cover_percent: float | None = Field(default=None, ge=0, le=100)
+    resolution_m: float | None = Field(default=None, gt=0, le=10000)
+
+
+class SatelliteObservationOut(ORMModel):
+    id: str
+    plot_id: str
+    observed_at: datetime
+    source: str
+    scene_id: str | None
+    ndvi: float | None
+    ndmi: float | None
+    cloud_cover_percent: float | None
+    resolution_m: float | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class IrrigationRecordCreate(BaseModel):
+    plot_id: str
+    started_at: datetime | None = None
+    duration_minutes: float | None = Field(default=None, ge=0, le=10080)
+    water_litres: float | None = Field(default=None, ge=0)
+    method: str | None = Field(default=None, max_length=60)
+    source: Literal["manual", "scheduled"] = "manual"
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class IrrigationRecordUpdate(BaseModel):
+    started_at: datetime | None = None
+    duration_minutes: float | None = Field(default=None, ge=0, le=10080)
+    water_litres: float | None = Field(default=None, ge=0)
+    method: str | None = Field(default=None, max_length=60)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class IrrigationRecordOut(ORMModel):
+    id: str
+    owner_id: str
+    plot_id: str
+    started_at: datetime
+    duration_minutes: float | None
+    water_litres: float | None
+    method: str | None
+    source: str
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime

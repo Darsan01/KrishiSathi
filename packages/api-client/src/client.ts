@@ -43,7 +43,9 @@ import type {
   RestoreResult,
   DeviceCalibration,
   FarmMember,
-  FarmMemberRole,
+  FarmMemberRole, SoilLabReport, SoilLabCompare, GisSummary, SatelliteStatus,
+  SatelliteObservation, SatelliteTrend, DiseaseRisk, IrrigationRecord,
+  IrrigationRecommendation, RelayStatus, YieldAnalytics,
 } from "@chiya/shared-types";
 
 export class ApiError extends Error {
@@ -531,6 +533,66 @@ export class ApiClient {
     form.append("file", file);
     form.append("backup", file);
     return this.request<RestoreResult>("/export/restore", { method: "POST", body: form });
+  }
+
+  // Advanced agricultural intelligence
+  listSoilLabReports(plotId?: string) {
+    return this.list<SoilLabReport>(`/soil-lab-reports${plotId ? `?plot_id=${plotId}` : ""}`,
+      ["reports", "items", "results"]);
+  }
+  createSoilLabReport(data: Record<string, unknown>) {
+    return this.post<SoilLabReport>("/soil-lab-reports", data);
+  }
+  deleteSoilLabReport(id: string) { return this.del<unknown>(`/soil-lab-reports/${id}`); }
+  soilLabCompare(plotId: string) {
+    return this.request<SoilLabCompare>(`/soil-lab-reports/compare?plot_id=${plotId}`);
+  }
+  uploadSoilLabReport(file: File, plotId?: string) {
+    const form = new FormData(); form.append("file", file);
+    if (plotId) form.append("plot_id", plotId);
+    return this.request<SoilLabReport>("/soil-lab-reports/upload", { method: "POST", body: form });
+  }
+  saveFarmBoundary(farmId: string, geojson: unknown) {
+    return this.post<GisSummary>(`/farms/${farmId}/boundary`, { geojson, boundary: geojson });
+  }
+  savePlotBoundary(plotId: string, geojson: unknown) {
+    return this.post<GisSummary>(`/plots/${plotId}/boundary`, { geojson, boundary: geojson });
+  }
+  gisFarm(farmId: string) { return this.request<GisSummary>(`/gis/farms/${farmId}`); }
+  satelliteStatus() { return this.request<SatelliteStatus>("/satellite/status"); }
+  listSatelliteObservations(plotId?: string) {
+    return this.list<SatelliteObservation>(
+      `/satellite/observations${plotId ? `?plot_id=${plotId}` : ""}`,
+      ["observations", "items", "results"]);
+  }
+  satelliteTrend(plotId: string) {
+    return this.request<SatelliteTrend>(`/satellite/trend?plot_id=${plotId}`);
+  }
+  importSatelliteObservation(data: Record<string, unknown>) {
+    return this.post<SatelliteObservation>("/satellite/observations/import", data);
+  }
+  diseaseRisk(plotId: string) {
+    return this.request<DiseaseRisk>(`/disease-risk/plots/${plotId}`);
+  }
+  listIrrigationRecords(plotId?: string) {
+    return this.list<IrrigationRecord>(
+      `/irrigation/records${plotId ? `?plot_id=${plotId}` : ""}`,
+      ["records", "items", "results"]);
+  }
+  createIrrigationRecord(data: Record<string, unknown>) {
+    return this.post<IrrigationRecord>("/irrigation/records", data);
+  }
+  irrigationRecommendation(plotId: string) {
+    return this.request<IrrigationRecommendation>(`/irrigation/recommendation?plot_id=${plotId}`);
+  }
+  relayStatus(plotId?: string) {
+    return this.request<RelayStatus>(`/irrigation/relay/status${plotId ? `?plot_id=${plotId}` : ""}`);
+  }
+  relayEmergencyStop(plotId?: string) {
+    return this.post<RelayStatus>("/irrigation/relay/emergency-stop", { plot_id: plotId });
+  }
+  yieldAnalytics(farmId?: string) {
+    return this.request<YieldAnalytics>(`/yield-analytics${farmId ? `?farm_id=${farmId}` : ""}`);
   }
 
   // Admin

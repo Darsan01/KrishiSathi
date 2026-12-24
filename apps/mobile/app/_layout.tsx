@@ -97,6 +97,7 @@ function RootNavigator() {
         <Tabs.Screen name="harvest" options={{ title: t("farm.crop"), href: null }} />
         <Tabs.Screen name="notifications" options={{ title: t("notifications.title"), href: null }} />
         <Tabs.Screen name="farm-members" options={{ title: t("admin.users"), href: null }} />
+        <Tabs.Screen name="advanced" options={{ title: t("analytics.title"), href: null }} />
         <Tabs.Screen name="location" options={{ title: t("farm.location"), href: null }} />
         <Tabs.Screen name="login" options={{ title: t("auth.login"), href: null }} />
         <Tabs.Screen name="register" options={{ title: t("auth.register"), href: null }} />

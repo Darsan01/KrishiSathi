@@ -205,3 +205,19 @@ the dashboard labels simulated data as simulated.
 - Live login every role: farmer/manager farms=1 admin 403 queue 403; expert queue 200; agri-admin stats+queue 200; iot-admin restricted; platform admin all 200.
 - Deployment package: infrastructure/docker/docker-compose.prod.yml (PostGIS/Redis/Mosquitto/ML/API/web/Caddy), DEPLOYMENT.md, .env.production.example, backup/restore scripts, CI. Docker not executed here (unavailable); YAML validated, first-boot smoke checks in guide.
 - Production startup refuses weak JWT/SQLite/wildcard CORS/privileged registration.
+
+## Advanced enhancements (24 Dec 2026, Partial until parent verifies)
+- Research/architecture/safety/provider guide: docs/ADVANCED_ENHANCEMENTS.md
+  (Sentinel-2 NDVI/NDMI bands+resolution+cloud masking, soil lab vs sensor
+  separation, blister-blight environmental risk literature, FAO-56
+  irrigation basis, Copernicus DEM GLO-30 limits, yield analytics rules).
+- Satellite/DEM providers are optional and `not_configured` without the
+  user's own Copernicus credentials; no live imagery verified.
+- Disease output is environmental risk only, never a confirmed outbreak;
+  irrigation is recommendation-only, no relay/pump tested; no yield
+  forecast without sufficient verified history.
+
+## Advanced enhancements verification (24 Dec 2026, parent integration)
+- Backend pytest 59 passed; i18n 649 keys; web+mobile typecheck; web build passed.
+- Live: satellite status not_configured (Copernicus Sentinel-2), soil lab create 201 + compare 200, GIS farm 200, disease risk low with completeness, irrigation recommendation 200 + relay recommendation_only disabled, yield forecast insufficient_data.
+- Satellite fetching, relay automatic control, DEM/slope derivation remain not-configured/not-implemented by design until credentials/hardware/local validation.

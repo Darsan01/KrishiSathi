@@ -74,6 +74,8 @@ class Farm(Base, TimestampMixin):
     area_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # GeoJSON Polygon text (WGS84 lon/lat), farmer-drawn/imported boundary.
+    boundary_geojson: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     owner = relationship("User", back_populates="farms")
     plots = relationship("Plot", back_populates="farm", cascade="all, delete-orphan")
@@ -92,6 +94,8 @@ class Plot(Base, TimestampMixin):
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     elevation_m: Mapped[float | None] = mapped_column(Float, nullable=True)
     slope_deg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    aspect_deg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    boundary_geojson: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     farm = relationship("Farm", back_populates="plots")
     devices = relationship("Device", back_populates="plot", cascade="all, delete-orphan")
@@ -427,3 +431,58 @@ class FarmMember(Base, TimestampMixin):
     farm = relationship("Farm", back_populates="members")
     user = relationship("User", back_populates="farm_memberships",
                         foreign_keys=[user_id])
+
+
+class SoilLabReport(Base, TimestampMixin):
+    """Laboratory soil report. source is always 'laboratory' and values are
+    NEVER mixed with sensor-estimated readings; comparisons label each side.
+    Uploaded reports start confirmed=False (extraction is not claimed);
+    the farmer confirms/corrects parameters before they are used."""
+    __tablename__ = "soil_lab_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    farm_id: Mapped[str | None] = mapped_column(ForeignKey("farms.id"), index=True, nullable=True)
+    plot_id: Mapped[str | None] = mapped_column(ForeignKey("plots.id"), index=True, nullable=True)
+    lab_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    sample_date: Mapped[date | None] = mapped_column(Date, index=True, nullable=True)
+    depth_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    parameters: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    source: Mapped[str] = mapped_column(String(30), default="laboratory", nullable=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    report_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class SatelliteObservation(Base, TimestampMixin):
+    """Imported verified satellite metadata (e.g. Copernicus Sentinel-2).
+    NDVI/NDMI are vegetation indices, NOT disease or soil diagnoses.
+    Rows are only created from provider/imported metadata with a source;
+    the API never fabricates observations."""
+    __tablename__ = "satellite_observations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    plot_id: Mapped[str] = mapped_column(ForeignKey("plots.id"), index=True, nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    source: Mapped[str] = mapped_column(String(200), nullable=False)
+    scene_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    ndvi: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ndmi: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cloud_cover_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolution_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    imported_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class IrrigationRecord(Base, TimestampMixin):
+    """Farmer-recorded irrigation event. Recommendation-only by default;
+    automatic relay control is not enabled by this record."""
+    __tablename__ = "irrigation_records"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    plot_id: Mapped[str] = mapped_column(ForeignKey("plots.id"), index=True, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    duration_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    water_litres: Mapped[float | None] = mapped_column(Float, nullable=True)
+    method: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    source: Mapped[str] = mapped_column(String(30), default="manual", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)

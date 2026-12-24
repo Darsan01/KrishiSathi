@@ -249,6 +249,7 @@ export default function DashboardScreen() {
           />
           <Chip label={t("admin.users")} onPress={() => router.push("/farm-members")} />
           <Chip label={t("farm.location")} onPress={() => router.push("/location")} />
+          <Chip label={t("analytics.title")} onPress={() => router.push("/advanced")} />
         </ChipRow>
       </Card>
 

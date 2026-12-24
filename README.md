@@ -13,6 +13,15 @@ Demo login after seeding: `demo@chiyasathi.local` / `Demo1234!`; Phase-2
 admin seed: `admin@chiyasathi.local` / `Admin1234!` (both local only;
 trust the seed output if it prints different credentials).
 
+## Advanced enhancements (Partial, experimental)
+
+Satellite/GIS, soil laboratory, disease early-warning, smart irrigation,
+yield analytics and farm GIS foundations are documented in
+[docs/ADVANCED_ENHANCEMENTS.md](docs/ADVANCED_ENHANCEMENTS.md) with research
+sources and safety limits. Satellite/DEM providers stay `not_configured`
+until you add your own Copernicus credentials; disease output is
+environmental risk only and irrigation is recommendation-only.
+
 ## What it does
 
 - Farmer accounts with roles (farmer, farm manager, agricultural expert,
