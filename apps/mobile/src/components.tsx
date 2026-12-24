@@ -2,6 +2,8 @@ import React from "react";
 import {
   ActivityIndicator,
   Pressable,
+  KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -27,9 +29,12 @@ export function Screen({
 }) {
   const { theme } = useApp();
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.surface2 }}
       contentContainerStyle={styles.screenContent}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       refreshControl={
         onRefresh ? (
           <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
@@ -41,6 +46,7 @@ export function Screen({
       </Text>
       {children}
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -124,16 +130,14 @@ export function SoftButton({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-export function Field({
-  label,
-  error,
-  ...props
-}: TextInputProps & { label: string; error?: string }) {
+export const Field = React.forwardRef<TextInput, TextInputProps & { label: string; error?: string }>(
+function Field({ label, error, ...props }, ref) {
   const { theme } = useApp();
   return (
     <View style={styles.fieldWrap}>
       <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
       <TextInput
+        ref={ref}
         {...props}
         accessibilityLabel={label}
         placeholderTextColor={theme.muted}
@@ -150,7 +154,7 @@ export function Field({
       {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
     </View>
   );
-}
+});
 
 export function Chip({
   label,

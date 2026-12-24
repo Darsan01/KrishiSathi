@@ -6,6 +6,7 @@ export type Role =
   | "agricultural_administrator"
   | "iot_administrator"
   | "platform_administrator"
+  | "super_admin"
   // legacy aliases kept for older payloads
   | "expert" | "agri_admin" | "iot_admin" | "platform_admin";
 
@@ -625,4 +626,60 @@ export interface YieldAnalytics {
   forecast_status?: string | null; forecast?: unknown; message_key?: string;
   by_plot?: Record<string, unknown>[]; by_season?: Record<string, unknown>[];
   [key: string]: unknown;
+}
+
+/* Super Admin + AI Model Studio (defensive payloads) */
+export interface SuperAdminOverview {
+  total_users?: number; users?: number; active_farmers?: number; farmers?: number;
+  farm_managers?: number; agricultural_experts?: number; experts?: number;
+  agricultural_administrators?: number; iot_administrators?: number;
+  platform_administrators?: number; super_admins?: number;
+  active_farms?: number; farms?: number; plots?: number; registered_plots?: number;
+  devices?: number; registered_devices?: number; online_devices?: number; offline_devices?: number;
+  diagnoses?: number; ai_diagnoses?: number; datasets?: number; models?: number;
+  training_jobs?: number; active_training_jobs?: number; knowledge_documents?: number;
+  health?: Record<string, unknown>; system_health?: Record<string, unknown> | string;
+  recent_security_events?: Record<string, unknown>[]; recent_activity?: Record<string, unknown>[];
+  counts?: Record<string, number>; by_role?: Record<string, number>;
+  [key: string]: unknown;
+}
+export interface TrainingDataset {
+  id: string; name?: string; description?: string | null; domain?: string | null;
+  crop?: string | null; task_type?: string | null; version?: string | number | null;
+  source?: string | null; source_url?: string | null; doi?: string | null;
+  licence?: string | null; license?: string | null; commercial_use?: boolean | null;
+  sample_count?: number | null; num_samples?: number | null; class_count?: number | null;
+  num_classes?: number | null; labels?: string[] | Record<string, unknown> | null;
+  format?: string | null; annotation_status?: string | null; quality?: string | null;
+  validation_status?: string | null; status?: string | null; owner?: string | null;
+  created_at?: string; validation?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+export interface TrainingJob {
+  id: string; dataset_id?: string | null; dataset_version?: string | number | null;
+  task_type?: string | null; architecture?: string | null; status?: string | null;
+  progress?: number | null; current_epoch?: number | null; epochs?: number | null;
+  loss?: number | null; training_loss?: number | null;
+  metrics?: Record<string, unknown> | null; validation_metrics?: Record<string, unknown> | null;
+  hardware?: string | null; worker_status?: string | null; logs?: string | string[] | null;
+  failure_reason?: string | null; error?: string | null;
+  started_at?: string | null; completed_at?: string | null; created_at?: string;
+  config?: Record<string, unknown> | null; [key: string]: unknown;
+}
+export interface RegisteredModel {
+  id: string; name?: string; task_type?: string | null; task?: string | null;
+  crop?: string | null; architecture?: string | null; version?: string | number | null;
+  dataset_id?: string | null; experiment_id?: string | null; status?: string | null;
+  approval_status?: string | null; deployment_status?: string | null;
+  licence?: string | null; license?: string | null; metrics?: Record<string, unknown> | null;
+  evaluation?: Record<string, unknown> | null; model_card?: Record<string, unknown> | string | null;
+  limitations?: string | string[] | null; created_at?: string; [key: string]: unknown;
+}
+export interface ModelCard {
+  model_id?: string; name?: string; intended_use?: string; supported_classes?: string[];
+  dataset?: unknown; licence?: string; license?: string; methodology?: string;
+  training_methodology?: string; evaluation_methodology?: string;
+  metrics?: Record<string, unknown>; geographic_coverage?: string;
+  biases?: string | string[]; limitations?: string | string[];
+  deployment_status?: string; [key: string]: unknown;
 }

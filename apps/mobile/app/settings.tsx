@@ -13,6 +13,7 @@ import {
   SoftButton,
 } from "../src/components";
 import { API_URL, useApp } from "../src/context";
+import { ConnectionDiagnostics } from "../src/diagnostics";
 
 // Language names are shown in their own language (proper nouns, not UI copy).
 const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", ne: "नेपाली", hi: "हिन्दी" };
@@ -35,6 +36,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen title={t("nav.settings")}>
+      <ConnectionDiagnostics />
       <Card>
         <SectionTitle>{t("profile.title")}</SectionTitle>
         {user ? (

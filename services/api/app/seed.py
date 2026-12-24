@@ -26,6 +26,8 @@ ADMIN_PASSWORD = "Admin1234!"  # local-only seed credential, documented in READM
 ROLE_PASSWORD = "Role1234!"  # local-only, for the per-role review accounts
 # email -> (role, first_name). Demo farmer + platform admin keep their
 # existing passwords above; these four share ROLE_PASSWORD (local only).
+SUPER_EMAIL = "superadmin@chiyasathi.local"
+SUPER_PASSWORD = "Super1234!"  # LOCAL REVIEW ONLY; production uses bootstrap_super_admin
 ROLE_USERS = {
     "manager@chiyasathi.local": ("farm_manager", "Manager"),
     "expert@chiyasathi.local": ("agricultural_expert", "Expert"),
@@ -93,6 +95,16 @@ def _ensure_admin(db) -> None:
         print(f"Seeded local admin: {ADMIN_EMAIL} / {ADMIN_PASSWORD} (local only)")
 
 
+def _ensure_super_admin(db) -> None:
+    """Local-only demo super admin, separate from production bootstrap."""
+    if db.scalar(select(models.User).where(models.User.email == SUPER_EMAIL)) is None:
+        db.add(models.User(email=SUPER_EMAIL, password_hash=hash_password(SUPER_PASSWORD),
+            first_name="Super", last_name="Admin", district="Ilam", role="super_admin",
+            language="en", is_active=True, preferences={"demo_account": True},
+            onboarding_completed=True)); db.commit()
+        print(f"Seeded local super_admin: {SUPER_EMAIL} / {SUPER_PASSWORD} (local only)")
+
+
 def _ensure_role_users(db) -> dict:
     """Idempotent: one local review user per non-demo role."""
     users = {}
@@ -132,6 +144,7 @@ def seed() -> dict:
     try:
         user = db.scalar(select(models.User).where(models.User.email == DEMO_EMAIL))
         _ensure_admin(db)
+        _ensure_super_admin(db)
         role_users = _ensure_role_users(db)
         if user is not None:
             _ensure_demo_data(db, user)

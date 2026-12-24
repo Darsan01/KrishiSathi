@@ -46,6 +46,7 @@ import type {
   FarmMemberRole, SoilLabReport, SoilLabCompare, GisSummary, SatelliteStatus,
   SatelliteObservation, SatelliteTrend, DiseaseRisk, IrrigationRecord,
   IrrigationRecommendation, RelayStatus, YieldAnalytics,
+  SuperAdminOverview, TrainingDataset, TrainingJob, RegisteredModel, ModelCard,
 } from "@chiya/shared-types";
 
 export class ApiError extends Error {
@@ -593,6 +594,72 @@ export class ApiClient {
   }
   yieldAnalytics(farmId?: string) {
     return this.request<YieldAnalytics>(`/yield-analytics${farmId ? `?farm_id=${farmId}` : ""}`);
+  }
+
+  // Super Admin (backend enforces super_admin; platform admin is denied)
+  superAdminOverview() { return this.request<SuperAdminOverview>("/super-admin/overview"); }
+  superAdminUsers() { return this.list<User>("/super-admin/users", ["users", "items", "results"]); }
+  superAdminUpdateUserRole(userId: string, role: Role) {
+    return this.patch<User>(`/super-admin/users/${userId}/role`, { role });
+  }
+  superAdminSetUserActive(userId: string, isActive: boolean) {
+    return this.patch<User>(`/super-admin/users/${userId}`, { is_active: isActive, active: isActive });
+  }
+  superAdminAiOverview() {
+    return this.request<Record<string, unknown>>("/super-admin/ai/overview");
+  }
+  listTrainingDatasets() {
+    return this.list<TrainingDataset>("/super-admin/ai/datasets", ["datasets", "items", "results"]);
+  }
+  createTrainingDataset(data: Record<string, unknown>) {
+    return this.post<TrainingDataset>("/super-admin/ai/datasets", data);
+  }
+  uploadTrainingDataset(file: File, data: Record<string, string> = {}) {
+    const form = new FormData(); form.append("file", file);
+    Object.entries(data).forEach(([k, v]) => { if (v) form.append(k, v); });
+    return this.request<TrainingDataset>("/super-admin/ai/datasets/upload", { method: "POST", body: form });
+  }
+  validateTrainingDataset(id: string) {
+    return this.post<Record<string, unknown>>(`/super-admin/ai/datasets/${id}/validate`, {});
+  }
+  listTrainingJobs() {
+    return this.list<TrainingJob>("/super-admin/ai/training-jobs", ["jobs", "training_jobs", "items", "results"]);
+  }
+  createTrainingJob(data: Record<string, unknown>) {
+    return this.post<TrainingJob>("/super-admin/ai/training-jobs", data);
+  }
+  getTrainingJob(id: string) {
+    return this.request<TrainingJob>(`/super-admin/ai/training-jobs/${id}`);
+  }
+  cancelTrainingJob(id: string) {
+    return this.post<TrainingJob>(`/super-admin/ai/training-jobs/${id}/cancel`, {});
+  }
+  retryTrainingJob(id: string) {
+    return this.post<TrainingJob>(`/super-admin/ai/training-jobs/${id}/retry`, {});
+  }
+  listRegisteredModels() {
+    return this.list<RegisteredModel>("/super-admin/ai/models", ["models", "items", "results"]);
+  }
+  getRegisteredModel(id: string) {
+    return this.request<RegisteredModel>(`/super-admin/ai/models/${id}`);
+  }
+  approveModel(id: string) {
+    return this.post<RegisteredModel>(`/super-admin/ai/models/${id}/approve`, {});
+  }
+  rejectModel(id: string) {
+    return this.post<RegisteredModel>(`/super-admin/ai/models/${id}/reject`, {});
+  }
+  deployModel(id: string, environment = "staging") {
+    return this.post<RegisteredModel>(`/super-admin/ai/models/${id}/deploy`, { environment, target: environment });
+  }
+  rollbackModel(id: string) {
+    return this.post<RegisteredModel>(`/super-admin/ai/models/${id}/rollback`, {});
+  }
+  archiveModel(id: string) {
+    return this.post<RegisteredModel>(`/super-admin/ai/models/${id}/archive`, {});
+  }
+  modelCard(id: string) {
+    return this.request<ModelCard>(`/super-admin/ai/models/${id}/model-card`);
   }
 
   // Admin

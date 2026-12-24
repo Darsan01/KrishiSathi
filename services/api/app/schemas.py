@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 Role = Literal[
     "farmer", "farm_manager", "agricultural_expert",
-    "agricultural_administrator", "iot_administrator", "platform_administrator",
+    "agricultural_administrator", "iot_administrator", "platform_administrator", "super_admin",
 ]
 Language = Literal["en", "ne", "hi"]
 
@@ -67,6 +67,7 @@ class UserOut(ORMModel):
     preferences: dict = {}
     onboarding_completed: bool = False
     avatar_url: str | None = None
+    permissions: list[str] = []
     created_at: datetime
 
     @model_validator(mode="before")
@@ -74,13 +75,33 @@ class UserOut(ORMModel):
     def _avatar_from_preferences(cls, data):
         prefs = data.get("preferences") if isinstance(data, dict) else getattr(data, "preferences", None)
         path = (prefs or {}).get("avatar_path") if isinstance(prefs, dict) else None
+        role = data.get("role") if isinstance(data, dict) else getattr(data, "role", "farmer")
+        perms = _permissions_for(role or "farmer")
+        if isinstance(data, dict) and not data.get("permissions"):
+            data = {**data, "permissions": perms}
         if path:
             url = f"/api/v1/uploads/{path}"
             if isinstance(data, dict):
                 return {**data, "avatar_url": data.get("avatar_url") or url}
             # ORM object: build dict so avatar_url can be injected.
-            return {name: getattr(data, name, None) for name in cls.model_fields} | {"avatar_url": url}
+            return {name: getattr(data, name, None) for name in cls.model_fields} | {"avatar_url": url, "permissions": perms}
+        if not isinstance(data, dict):
+            return {name: getattr(data, name, None) for name in cls.model_fields} | {"permissions": perms}
         return data
+
+
+def _permissions_for(role: str) -> list[str]:
+    base = ["farms:own", "profile:own"]
+    extra = {
+        "farm_manager": ["farms:assigned"],
+        "agricultural_expert": ["expert:queue", "diagnosis:verify"],
+        "agricultural_administrator": ["expert:queue", "diagnosis:verify", "admin:read", "knowledge:manage"],
+        "iot_administrator": ["iot:manage"],
+        "platform_administrator": ["admin:read", "admin:users", "expert:queue", "iot:manage"],
+        "super_admin": ["admin:read", "admin:users", "expert:queue", "iot:manage",
+                        "super_admin:all", "ai_studio:manage", "models:deploy"],
+    }
+    return base + extra.get(role, [])
 
 
 class LanguagePatch(BaseModel):
@@ -715,3 +736,23 @@ class IrrigationRecordOut(ORMModel):
     notes: str | None
     created_at: datetime
     updated_at: datetime
+
+
+# --- Super Admin / AI Studio -------------------------------------------------
+class DatasetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    task: str = "tea_leaf_disease"
+    crop: str | None = "tea"
+    version: str = "1.0"
+    source: str = Field(min_length=1, max_length=500)
+    licence: str = Field(min_length=1, max_length=200)
+    commercial_use: bool = False
+
+class TrainingJobCreate(BaseModel):
+    dataset_id: str
+    architecture: Literal["custom_cnn", "mobilenetv3", "logistic_regression"] = "custom_cnn"
+    epochs: int = Field(default=5, ge=1, le=200)
+    seed: int = 42
+    train_ratio: float = Field(default=0.7, gt=0.1, lt=0.95)
+    learning_rate: float = Field(default=0.05, gt=0, le=1)

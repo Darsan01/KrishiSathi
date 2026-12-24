@@ -21,6 +21,7 @@ import {
   setPendingTasks,
 } from "./storage";
 import { darkTheme, lightTheme, type Theme } from "./theme";
+import { Platform } from "react-native";
 
 const TOKEN_KEY = "chiya.accessToken";
 const REFRESH_KEY = "chiya.refreshToken";
@@ -29,7 +30,37 @@ const REFRESH_KEY = "chiya.refreshToken";
  * API base URL. On a physical phone "localhost" is the phone itself, so
  * EXPO_PUBLIC_API_URL must use the laptop's LAN IP (see .env.example).
  */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
+const RAW_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "");
+export const API_URL = RAW_API_URL || "http://localhost:8000";
+function parseApiConfig() {
+  let valid = true; let hostname = "";
+  try { const u = new URL(API_URL); hostname = u.hostname; if (!/^https?:$/.test(u.protocol)) valid = false; }
+  catch { valid = false; }
+  const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+  // Physical phone: localhost is the phone. Android emulator: 10.0.2.2. iOS sim/web: localhost ok.
+  const warning = !RAW_API_URL || !valid ? "common.api_not_configured"
+    : isLocalhost && Platform.OS !== "web" ? "common.api_localhost_warning" : null;
+  return { url: API_URL, configured: !!RAW_API_URL, valid, isLocalhost, warning };
+}
+export const API_CONFIG = parseApiConfig();
+
+export type ConnectionErrorClass = "not_configured" | "unavailable" | "timeout" | "auth" | "server" | "invalid_response";
+export interface ConnectionResult { ok: boolean; responseMs?: number; database?: string; errorClass?: ConnectionErrorClass; messageKey: string; checkedAt: string; }
+
+/** Map API/network errors to translation keys; never one generic message. */
+export function authErrorKey(err: unknown): string {
+  const e = err as { status?: number; message?: string };
+  const detail = String(e?.message ?? "");
+  if (detail.includes("totp_required")) return "auth.totp_required";
+  if (detail.includes("totp_invalid") || detail.includes("invalid_totp")) return "auth.totp_invalid";
+  if (detail.includes("invalid_credentials")) return "auth.invalid_credentials";
+  if (detail.includes("account_deactivated")) return "auth.account_deactivated";
+  if (detail.includes("email_already_registered")) return "auth.email_already_registered";
+  if (e?.status === 422) return "auth.validation_error";
+  if (e?.status === 0 || /network|fetch|timeout/i.test(detail)) return "common.api_unreachable";
+  if (e?.status && e.status >= 500) return "common.server_error";
+  return "common.error";
+}
 
 interface AppState {
   ready: boolean;
@@ -43,7 +74,8 @@ interface AppState {
   api: ApiClient;
   /** Direct fetch for endpoints not yet in @chiya/api-client (notifications/search/activity). */
   apiFetch: <T>(path: string, init?: RequestInit) => Promise<T>;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totpCode?: string) => Promise<void>;
+  testConnection: () => Promise<ConnectionResult>;
   register: (input: {
     email: string;
     password: string;
@@ -106,10 +138,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setUser(me);
             if (isLocale(me.language)) setLocaleState(me.language);
           } catch {
-            // Token expired or backend unreachable: keep token, user must
-            // log in again once the backend is reachable. Never fake a user.
-            tokenRef.current = null;
-            await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+            // Access token expired: try refresh-token rotation once.
+            try {
+              const refresh = await SecureStore.getItemAsync(REFRESH_KEY);
+              if (!refresh) throw new Error("no_refresh");
+              const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refresh_token: refresh }),
+              });
+              if (!res.ok) throw new Error("refresh_failed");
+              const data = await res.json();
+              tokenRef.current = data.access_token;
+              await SecureStore.setItemAsync(TOKEN_KEY, data.access_token);
+              if (data.refresh_token) await SecureStore.setItemAsync(REFRESH_KEY, data.refresh_token);
+              const me = await api.me(); setUser(me);
+            } catch {
+              tokenRef.current = null;
+              await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+              await SecureStore.deleteItemAsync(REFRESH_KEY).catch(() => undefined);
+            }
           }
         }
         await refreshSyncState();
@@ -145,8 +192,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const res = await api.login(email, password);
+    async (email: string, password: string, totpCode?: string) => {
+      const res = await api.login(email, password, totpCode || undefined);
       await storeSession(res.access_token, res.refresh_token, res.user);
     },
     [api, storeSession],
@@ -180,8 +227,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...((init.headers as Record<string, string>) ?? {}),
     };
     if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
-    const response = await fetch(`${API_URL}/api/v1${path}`, { ...init, headers });
-    if (!response.ok) throw new Error(`http_${response.status}`);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let response: Response;
+    try {
+      response = await fetch(`${API_URL}/api/v1${path}`, { ...init, headers, signal: controller.signal });
+    } catch (err) {
+      const e = new Error(controller.signal.aborted ? "timeout" : "network_error") as Error & { status: number };
+      e.status = 0; throw e;
+    } finally { clearTimeout(timer); }
+    if (!response.ok) {
+      let detail = `http_${response.status}`;
+      try { const b = await response.json(); if (b?.detail) detail = String(b.detail); } catch { /* keep */ }
+      const e = new Error(detail) as Error & { status: number }; e.status = response.status; throw e;
+    }
     return (await response.json()) as T;
   }, []);
 
@@ -210,6 +269,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return synced;
   }, [api]);
 
+  const testConnection = useCallback(async (): Promise<ConnectionResult> => {
+    const checkedAt = new Date().toISOString();
+    if (!API_CONFIG.configured || !API_CONFIG.valid)
+      return { ok: false, errorClass: "not_configured", messageKey: "common.api_not_configured", checkedAt };
+    const start = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(`${API_URL}/health`, { signal: controller.signal });
+      const responseMs = Date.now() - start;
+      if (res.status === 401 || res.status === 403)
+        return { ok: false, responseMs, errorClass: "auth", messageKey: "auth.invalid_credentials", checkedAt };
+      if (!res.ok)
+        return { ok: false, responseMs, errorClass: "server", messageKey: "common.server_error", checkedAt };
+      const body = await res.json().catch(() => null);
+      if (!body || body.status !== "ok")
+        return { ok: false, responseMs, errorClass: "invalid_response", messageKey: "common.invalid_response", checkedAt };
+      return { ok: true, responseMs, database: body.database, messageKey: "common.connected", checkedAt };
+    } catch {
+      return controller.signal.aborted
+        ? { ok: false, errorClass: "timeout", messageKey: "common.api_timeout", checkedAt }
+        : { ok: false, errorClass: "unavailable", messageKey: "common.api_unreachable", checkedAt };
+    } finally { clearTimeout(timer); }
+  }, []);
+
   const value: AppState = {
     ready,
     locale,
@@ -222,6 +306,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     api,
     apiFetch,
     login,
+    testConnection,
     register,
     logout,
     pendingCount,

@@ -22,6 +22,7 @@ import type {
   SearchType, Role, DeviceCalibration, FarmMember, FarmMemberRole,
 } from "@chiya/shared-types";
 import { AdvancedSection } from "./advanced";
+import { SuperAdminSection } from "./super-admin";
 import {
   validateEmail, validatePassword, validatePh, validateRequired,
 } from "@chiya/shared-validation";
@@ -30,7 +31,7 @@ type Section =
   | "dashboard" | "farms" | "scan" | "sensors" | "soil" | "tasks" | "weather"
   | "expert" | "community" | "marketplace" | "learning" | "analytics"
   | "notifications" | "activity" | "search" | "assistant" | "settings" | "admin"
-  | "diseases" | "calendar" | "tools" | "finance" | "harvest" | "advanced";
+  | "diseases" | "calendar" | "tools" | "finance" | "harvest" | "advanced" | "superadmin";
 
 interface Prefs {
   theme: "system" | "light" | "dark";
@@ -91,11 +92,14 @@ const NAV: { id: Section; key: string; icon: string }[] = [
   { id: "activity", key: "nav.activity", icon: "🕘" },
   { id: "settings", key: "nav.settings", icon: "⚙" },
   { id: "admin", key: "nav.admin", icon: "🛡" },
+  { id: "superadmin", key: "nav.super_admin", icon: "👑" },
 ];
 const ADMIN_ROLES = ["platform_administrator", "agricultural_administrator", "platform_admin", "agri_admin"];
 const EXPERT_ROLES = ["agricultural_expert", "expert", ...ADMIN_ROLES];
-const ALL_SECTIONS = NAV.map((n) => n.id);
+const ALL_SECTIONS = NAV.map((n) => n.id).filter((x) => x !== "superadmin");
+const SUPER_ADMIN_SECTIONS: Section[] = [...ALL_SECTIONS, "superadmin"];
 const ROLE_SECTIONS: Record<string, Section[]> = {
+  super_admin: SUPER_ADMIN_SECTIONS,
   farmer: ALL_SECTIONS.filter((x) => x !== "admin"),
   farm_manager: ALL_SECTIONS.filter((x) => x !== "admin"),
   agricultural_expert: ["dashboard", "farms", "scan", "soil", "weather", "assistant",
@@ -112,6 +116,30 @@ const ROLE_SECTIONS: Record<string, Section[]> = {
   agri_admin: ALL_SECTIONS,
   platform_administrator: ALL_SECTIONS,
   platform_admin: ALL_SECTIONS,
+};
+const ROLE_DASHBOARD: Record<string, { title: string; text: string; actions: Section[] }> = {
+  farmer: { title: "dashboard.role_farmer_title", text: "dashboard.role_farmer_text",
+    actions: ["farms", "scan", "sensors", "soil", "tasks", "weather", "advanced", "expert"] },
+  farm_manager: { title: "dashboard.role_farm_manager_title", text: "dashboard.role_farm_manager_text",
+    actions: ["farms", "tasks", "calendar", "sensors", "advanced", "harvest", "finance", "analytics"] },
+  agricultural_expert: { title: "dashboard.role_expert_title", text: "dashboard.role_expert_text",
+    actions: ["expert", "scan", "soil", "diseases", "advanced", "assistant", "learning"] },
+  expert: { title: "dashboard.role_expert_title", text: "dashboard.role_expert_text",
+    actions: ["expert", "scan", "soil", "diseases", "advanced", "assistant", "learning"] },
+  agricultural_administrator: { title: "dashboard.role_agri_admin_title", text: "dashboard.role_agri_admin_text",
+    actions: ["diseases", "soil", "calendar", "learning", "advanced", "admin", "assistant"] },
+  agri_admin: { title: "dashboard.role_agri_admin_title", text: "dashboard.role_agri_admin_text",
+    actions: ["diseases", "soil", "calendar", "learning", "advanced", "admin", "assistant"] },
+  iot_administrator: { title: "dashboard.role_iot_admin_title", text: "dashboard.role_iot_admin_text",
+    actions: ["sensors", "farms", "advanced", "analytics", "weather", "notifications"] },
+  iot_admin: { title: "dashboard.role_iot_admin_title", text: "dashboard.role_iot_admin_text",
+    actions: ["sensors", "farms", "advanced", "analytics", "weather", "notifications"] },
+  platform_administrator: { title: "dashboard.role_platform_admin_title", text: "dashboard.role_platform_admin_text",
+    actions: ["admin", "community", "marketplace", "analytics", "notifications", "activity"] },
+  platform_admin: { title: "dashboard.role_platform_admin_title", text: "dashboard.role_platform_admin_text",
+    actions: ["admin", "community", "marketplace", "analytics", "notifications", "activity"] },
+  super_admin: { title: "dashboard.role_super_admin_title", text: "dashboard.role_super_admin_text",
+    actions: ["superadmin", "admin", "analytics", "advanced", "activity", "settings"] },
 };
 const TOUR_KEYS = [
   "onboarding.welcome_text", "onboarding.farms_text", "onboarding.scan_text",
@@ -130,7 +158,6 @@ function download(filename: string, content: string, type: string) {
 const numOrUndef = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
 export default function Home() {
-  const [hydrated, setHydrated] = useState(false);
   const [locale, setLocale] = useState<Locale>("en");
   const t = useMemo(() => createTranslator(locale), [locale]);
   const [section, setSection] = useState<Section>("dashboard");
@@ -197,10 +224,6 @@ export default function Home() {
         .catch(() => { tokenRef.current = null; sessionStorage.removeItem("chiya-token"); });
     }
   }, [api]);
-
-  useEffect(() => {
-    setHydrated(true);
-  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -338,8 +361,6 @@ export default function Home() {
     </div>
   );
 
-  if (!hydrated) return null;
-
   if (!entered) {
     return (
       <main className="mx-auto flex min-h-screen max-w-6xl flex-col justify-center gap-8 p-6 lg:flex-row lg:items-center">
@@ -411,7 +432,7 @@ export default function Home() {
 
   /* ---------- shared bits ---------- */
   const selectedFarm = farms.find((f) => f.id === selectedFarmId);
-  const isAdmin = Boolean(user && ADMIN_ROLES.includes(user.role));
+  const isAdmin = Boolean(user && (ADMIN_ROLES.includes(user.role) || user.role === "super_admin"));
   const allowedSections = user
     ? ROLE_SECTIONS[user.role] ?? ALL_SECTIONS.filter((x) => x !== "admin")
     : ALL_SECTIONS.filter((x) => x !== "admin");
@@ -448,6 +469,14 @@ export default function Home() {
           {t("dashboard.welcome")}{user ? `, ${user.first_name}` : ""} 👋
         </h2>
         <p className="muted">{t("app.tagline")}</p>
+        {user && ROLE_DASHBOARD[user.role] && (
+          <div className="card mt-4">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="text-xl font-bold">{t(ROLE_DASHBOARD[user.role].title)}</span>
+              <span className="pill">{t(`role.${user.role}`)}</span>
+            </p>
+            <p className="muted mt-1">{t(ROLE_DASHBOARD[user.role].text)}</p>
+          </div>)}
       </div>
       {farms.length === 0 && <div className="card"><p>{t("dashboard.no_data")}</p></div>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -466,7 +495,9 @@ export default function Home() {
       <section className="card" aria-label={t("dashboard.quick_tools")}>
         <h3 className="text-xl font-bold">{t("dashboard.quick_tools")}</h3>
         <div className="mt-3 flex flex-wrap gap-2">
-          {(["farms", "scan", "sensors", "soil", "tasks", "weather", "diseases", "calendar", "tools"] as Section[]).filter((s) => allowedSections.includes(s)).map((s) => (
+          {((user && ROLE_DASHBOARD[user.role]?.actions)
+            ?? ["farms", "scan", "sensors", "soil", "tasks", "weather", "diseases", "calendar", "tools"] as Section[])
+            .filter((s) => allowedSections.includes(s)).map((s) => (
             <button key={s} type="button" className="btn btn-soft" onClick={() => setSection(s)}>
               {t(NAV.find((n) => n.id === s)?.key ?? "nav.dashboard")}
             </button>
@@ -522,7 +553,7 @@ export default function Home() {
   const renderScan = () => <ScanSection t={t} api={api} farms={farms} plots={plots}
     selectedFarmId={selectedFarmId} setSelectedFarmId={setSelectedFarmId}
     diagnoses={diagnoses} reload={loadAll} setError={setError} fail={fail} fmtDate={fmtDate}
-    canVerify={Boolean(user && EXPERT_ROLES.includes(user.role))} />;
+    canVerify={Boolean(user && (EXPERT_ROLES.includes(user.role) || user.role === "super_admin"))} />;
 
   const renderSensors = () => (
     <div className="space-y-6">
@@ -688,6 +719,11 @@ export default function Home() {
       case "activity": return <ActivitySection t={t} activity={activity} fmtDate={fmtDate} />;
       case "search": return <SearchSection t={t} api={api} setError={setError} fail={fail} />;
       case "assistant": return <AssistantSection t={t} api={api} locale={locale} setError={setError} fail={fail} />;
+      case "superadmin": return user?.role === "super_admin"
+        ? <SuperAdminSection t={t} api={api} currentUser={user}
+            setError={setError} setMessage={setMessage} fail={fail}
+            fmtNum={fmtNum} fmtDate={fmtDate} setConfirmAction={setConfirmAction} />
+        : renderDashboard();
       case "admin": return isAdmin
         ? <AdminSection t={t} api={api} setError={setError} setMessage={setMessage} fail={fail} fmtNum={fmtNum} fmtDate={fmtDate} />
         : renderDashboard();

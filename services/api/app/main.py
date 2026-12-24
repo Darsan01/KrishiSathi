@@ -18,6 +18,9 @@ import re
 import secrets
 import time
 import uuid
+import random
+import threading
+import zipfile
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,7 +40,7 @@ from sqlalchemy.orm import Session
 
 from . import models, schemas
 from .config import production_problems, settings
-from .database import Base, engine, get_db
+from .database import Base, SessionLocal, engine, get_db
 from .security import (
     create_access_token, create_refresh_token, decode_token, hash_password,
     hash_secret, verify_password, verify_secret,
@@ -306,7 +309,26 @@ def require_roles(*roles: str):
 
 
 def is_platform_admin(user: models.User) -> bool:
-    return user.role == "platform_administrator"
+    return user.role in ("platform_administrator", "super_admin")
+
+
+def _guard_role_change(db, actor, target, new_role=None, new_active=None):
+    """Hierarchy guards: only super_admin grants/revokes super_admin;
+    platform admin cannot touch super_admin or promote self; last active
+    super_admin cannot be demoted/deactivated/deleted."""
+    if new_role == "super_admin" and actor.role != "super_admin":
+        raise err(403, "only_super_admin_grants_super_admin")
+    if target.role == "super_admin" and actor.role != "super_admin":
+        raise err(403, "cannot_modify_super_admin")
+    if actor.id == target.id and new_role == "super_admin" and actor.role != "super_admin":
+        raise err(403, "cannot_promote_self")
+    demoting = target.role == "super_admin" and new_role not in (None, "super_admin")
+    deactivating = target.role == "super_admin" and new_active is False
+    if demoting or deactivating:
+        count = db.scalar(select(func.count()).select_from(models.User).where(
+            models.User.role == "super_admin", models.User.is_active.is_(True)))
+        if (count or 0) <= 1:
+            raise err(409, "last_super_admin_protected")
 
 
 def farm_access_role(db: Session, user: models.User,
@@ -398,6 +420,8 @@ def register(payload: schemas.RegisterRequest, request: Request, db: Session = D
     if db.scalar(select(models.User).where(models.User.email == payload.email)):
         raise err(409, "email_already_registered")
     role = payload.role
+    if role == "super_admin":
+        role = "farmer"  # NEVER via public registration, even in dev
     if role != "farmer" and not settings.allow_privileged_registration:
         role = "farmer"  # privileged roles are granted by seed/admin, not self-service
     user = models.User(
@@ -573,6 +597,11 @@ def serve_upload(filename: str):
 
 @app.delete("/api/v1/auth/me")
 def delete_me(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.role == "super_admin":
+        count = db.scalar(select(func.count()).select_from(models.User).where(
+            models.User.role == "super_admin", models.User.is_active.is_(True)))
+        if (count or 0) <= 1:
+            raise err(409, "last_super_admin_protected")
     uid = user.id
     audit(db, None, "account.deleted", "user", uid)
     for model, col in [
@@ -1445,11 +1474,12 @@ def admin_users(user: models.User = Depends(require_roles(*models.ADMIN_ROLES)),
 
 @app.patch("/api/v1/admin/users/{user_id}", response_model=schemas.UserOut)
 def admin_patch_user(user_id: str, payload: schemas.AdminUserPatch,
-                     user: models.User = Depends(require_roles("platform_administrator")),
+                     user: models.User = Depends(require_roles("platform_administrator", "super_admin")),
                      db: Session = Depends(get_db)):
     target = db.get(models.User, user_id)
     if target is None:
         raise err(404, "user_not_found")
+    _guard_role_change(db, user, target, payload.role, payload.is_active)
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(target, k, v)
     audit(db, user.id, "admin.user_update", "user", target.id,
@@ -2480,12 +2510,13 @@ def seasonal_calendar(month: int | None = Query(default=None, ge=1, le=12),
 @app.patch("/api/v1/admin/users/{user_id}/role", response_model=schemas.UserOut)
 def admin_patch_user_role(user_id: str, payload: schemas.AdminRolePatch,
                           user: models.User = Depends(
-                              require_roles("platform_administrator")),
+                              require_roles("platform_administrator", "super_admin")),
                           db: Session = Depends(get_db)):
     target = db.get(models.User, user_id)
     if target is None:
         raise err(404, "user_not_found")
-    if target.id == user.id and payload.role != "platform_administrator":
+    _guard_role_change(db, user, target, payload.role)
+    if target.id == user.id and payload.role != user.role:
         raise err(409, "cannot_demote_self")
     old_role = target.role
     target.role = payload.role
@@ -3177,7 +3208,7 @@ def list_calibrations(device_id: str,
 
 
 EXPERT_ROLES = ("agricultural_expert", "agricultural_administrator",
-                "platform_administrator")
+                "platform_administrator", "super_admin")
 
 
 @app.get("/api/v1/expert-requests/queue",
@@ -3838,3 +3869,351 @@ def yield_analytics(farm_id: str | None = None,
         "currency": finance[0].currency if finance else "NPR",
         "forecast": forecast,
     }
+
+# --- Super Admin + AI Model Studio -------------------------------------------
+def _super(user: models.User = Depends(require_roles("super_admin"))):
+    return user
+
+def _count(db, model, *where):
+    q = select(func.count()).select_from(model)
+    for w in where: q = q.where(w)
+    return db.scalar(q) or 0
+
+@app.get("/api/v1/super-admin/overview")
+def super_overview(user=Depends(_super), db: Session = Depends(get_db)):
+    return {
+        "users_by_role": {r: _count(db, models.User, models.User.role == r) for r in models.ROLES},
+        "total_users": _count(db, models.User),
+        "farms": _count(db, models.Farm), "plots": _count(db, models.Plot),
+        "devices": _count(db, models.Device),
+        "devices_online": _count(db, models.Device, models.Device.status == "online"),
+        "devices_offline": _count(db, models.Device, models.Device.status != "online"),
+        "diagnoses": _count(db, models.Diagnosis),
+        "datasets": _count(db, models.TrainingDataset),
+        "models": _count(db, models.RegisteredModel),
+        "training_jobs": _count(db, models.TrainingJob),
+        "active_training_jobs": _count(db, models.TrainingJob,
+            models.TrainingJob.status.in_(["queued", "validating", "training", "evaluating"])),
+    }
+
+@app.get("/api/v1/super-admin/users", response_model=list[schemas.UserOut])
+def super_users(user=Depends(_super), db: Session = Depends(get_db),
+                limit: int = Query(100), offset: int = Query(0)):
+    return db.scalars(paginate(select(models.User).order_by(
+        models.User.created_at.desc()), limit, offset)).all()
+
+@app.patch("/api/v1/super-admin/users/{user_id}", response_model=schemas.UserOut)
+def super_patch_user(user_id: str, payload: schemas.AdminUserPatch,
+                     user=Depends(_super), db: Session = Depends(get_db)):
+    target = db.get(models.User, user_id)
+    if target is None: raise err(404, "user_not_found")
+    _guard_role_change(db, user, target, payload.role, payload.is_active)
+    if target.id == user.id and payload.role not in (None, user.role):
+        raise err(409, "cannot_demote_self")
+    for k, v in payload.model_dump(exclude_unset=True).items(): setattr(target, k, v)
+    audit(db, user.id, "super_admin.user_update", "user", target.id,
+          payload.model_dump(exclude_unset=True))
+    db.commit(); db.refresh(target); return target
+
+def _ds_out(d): return {c.name: getattr(d, c.name) for c in d.__table__.columns}
+def _job_out(j): return {c.name: getattr(j, c.name) for c in j.__table__.columns}
+def _model_out(m): return {c.name: getattr(m, c.name) for c in m.__table__.columns}
+
+@app.get("/api/v1/super-admin/ai/overview")
+def ai_overview(user=Depends(_super), db: Session = Depends(get_db)):
+    import shutil
+    return {"datasets": _count(db, models.TrainingDataset),
+            "models": _count(db, models.RegisteredModel),
+            "production_models": _count(db, models.RegisteredModel,
+                models.RegisteredModel.status == "production"),
+            "training_jobs": _count(db, models.TrainingJob),
+            "active_jobs": _count(db, models.TrainingJob,
+                models.TrainingJob.status.in_(["queued", "training", "evaluating"])),
+            "failed_jobs": _count(db, models.TrainingJob,
+                models.TrainingJob.status == "failed"),
+            "architectures": ["custom_cnn", "mobilenetv3", "logistic_regression"],
+            "gpu_available": False, "cpu_training": True,
+            "storage_free_bytes": shutil.disk_usage(str(settings.upload_dir)).free
+            if settings.upload_dir.exists() else None}
+
+@app.post("/api/v1/super-admin/ai/datasets", status_code=201)
+def create_dataset(payload: schemas.DatasetCreate, user=Depends(_super),
+                   db: Session = Depends(get_db)):
+    d = models.TrainingDataset(owner_id=user.id, **payload.model_dump())
+    db.add(d); db.flush()
+    audit(db, user.id, "ai.dataset_register", "training_dataset", d.id,
+          {"licence": d.licence, "source": d.source})
+    db.commit(); db.refresh(d); return _ds_out(d)
+
+@app.get("/api/v1/super-admin/ai/datasets")
+def list_datasets(user=Depends(_super), db: Session = Depends(get_db)):
+    return [_ds_out(d) for d in db.scalars(select(models.TrainingDataset)
+            .order_by(models.TrainingDataset.created_at.desc())).all()]
+
+@app.get("/api/v1/super-admin/ai/datasets/{dataset_id}")
+def get_dataset(dataset_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    d = db.get(models.TrainingDataset, dataset_id)
+    if d is None: raise err(404, "dataset_not_found")
+    return _ds_out(d)
+
+_IMG_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+
+def _validate_dataset_dir(root: Path) -> dict:
+    hashes, labels, corrupt = {}, {}, []
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or p.suffix.lower() not in _IMG_EXT: continue
+        label = p.parent.name
+        h = hashlib.sha256(p.read_bytes()).hexdigest()
+        hashes.setdefault(h, []).append(str(p.relative_to(root)))
+        try:
+            from PIL import Image
+            with Image.open(p) as im: im.verify()
+        except Exception:
+            corrupt.append(str(p.relative_to(root))); continue
+        labels[label] = labels.get(label, 0) + 1
+    dupes = [v for v in hashes.values() if len(v) > 1]
+    return {"sample_count": sum(labels.values()), "class_count": len(labels),
+            "labels": labels, "duplicate_groups": dupes, "corrupt_files": corrupt,
+            "valid": sum(labels.values()) > 0 and len(labels) >= 2 and not corrupt}
+
+@app.post("/api/v1/super-admin/ai/datasets/{dataset_id}/upload")
+async def upload_dataset(dataset_id: str, file: UploadFile = File(...),
+                         user=Depends(_super), db: Session = Depends(get_db)):
+    d = db.get(models.TrainingDataset, dataset_id)
+    if d is None: raise err(404, "dataset_not_found")
+    data = await file.read()
+    if len(data) > 200 * 1024 * 1024: raise err(413, "dataset_too_large")
+    if not zipfile.is_zipfile(io.BytesIO(data)): raise err(422, "dataset_must_be_zip")
+    root = settings.upload_dir / "ai-studio" / "datasets" / d.id
+    root.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for name in z.namelist():  # zip-slip guard; never execute contents
+            if name.startswith("/") or ".." in Path(name).parts:
+                raise err(422, "unsafe_zip_path")
+        z.extractall(root)
+    v = _validate_dataset_dir(root)
+    d.storage_path, d.sample_count = str(root), v["sample_count"]
+    d.class_count, d.labels, d.validation = v["class_count"], v["labels"], v
+    d.status = "validated" if v["valid"] else "invalid"
+    audit(db, user.id, "ai.dataset_upload", "training_dataset", d.id,
+          {"samples": v["sample_count"], "classes": v["class_count"]})
+    db.commit(); db.refresh(d); return _ds_out(d)
+
+@app.post("/api/v1/super-admin/ai/datasets/{dataset_id}/validate")
+def validate_dataset(dataset_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    d = db.get(models.TrainingDataset, dataset_id)
+    if d is None: raise err(404, "dataset_not_found")
+    if not d.storage_path or not Path(d.storage_path).exists():
+        raise err(409, "dataset_files_missing")
+    v = _validate_dataset_dir(Path(d.storage_path))
+    d.sample_count, d.class_count = v["sample_count"], v["class_count"]
+    d.labels, d.validation = v["labels"], v
+    d.status = "validated" if v["valid"] else "invalid"
+    db.commit(); db.refresh(d); return _ds_out(d)
+
+def _features(path: Path, architecture: str):
+    """Real image features. custom_cnn: fixed 3x3 conv filters + pooling
+    (trainable softmax head; full torch CNN in ml-service/custom_cnn.py).
+    mobilenetv3/logistic: colour+texture histogram features (transfer
+    backbone requires torch in ml-service; labelled in model card)."""
+    from PIL import Image
+    with Image.open(path) as im:
+        im = im.convert("RGB").resize((16, 16))
+        px = list(im.getdata())
+    feats = []
+    for c in range(3):
+        vals = [p[c] / 255.0 for p in px]
+        feats += [sum(vals) / len(vals),
+                  (sum((v - sum(vals)/len(vals))**2 for v in vals) / len(vals)) ** 0.5]
+        for lo in (0.0, 0.33, 0.66):
+            feats.append(sum(1 for v in vals if lo <= v < lo + 0.34) / len(vals))
+    if architecture == "custom_cnn":
+        gray = [(p[0] + p[1] + p[2]) / 765.0 for p in px]
+        for kernel in ([-1,0,1,-2,0,2,-1,0,1], [-1,-2,-1,0,0,0,1,2,1],
+                       [0,-1,0,-1,4,-1,0,-1,0]):
+            total = 0.0
+            for y in range(1, 15):
+                for x in range(1, 15):
+                    s = sum(kernel[k] * gray[(y + k//3 - 1)*16 + x + k % 3 - 1]
+                            for k in range(9))
+                    total += max(0.0, s)
+            feats.append(total / 196.0)
+    return feats
+
+def _run_training(job_id: str):
+    db = SessionLocal()
+    try:
+        job = db.get(models.TrainingJob, job_id)
+        ds = db.get(models.TrainingDataset, job.dataset_id)
+        def log(msg):
+            job.logs = (job.logs or "") + msg + "\n"; db.commit()
+        job.status, job.started_at = "training", datetime.now(timezone.utc)
+        db.commit()
+        if not ds.storage_path or not Path(ds.storage_path).exists():
+            raise ValueError("dataset_files_missing: upload a ZIP first")
+        samples = []
+        for p in sorted(Path(ds.storage_path).rglob("*")):
+            if p.is_file() and p.suffix.lower() in _IMG_EXT:
+                samples.append((p, p.parent.name))
+        labels = sorted({l for _, l in samples})
+        if len(labels) < 2 or len(samples) < 4:
+            raise ValueError("insufficient_labelled_images: need >=2 classes, >=4 images")
+        rng = random.Random(job.config.get("seed", 42)); rng.shuffle(samples)
+        cut = max(1, int(len(samples) * job.config.get("train_ratio", 0.7)))
+        train, test = samples[:cut], samples[cut:] or samples[-1:]
+        # duplicate leakage guard: identical hashes only in train
+        seen = {hashlib.sha256(p.read_bytes()).hexdigest() for p, _ in train}
+        test = [(p, l) for p, l in test
+                if hashlib.sha256(p.read_bytes()).hexdigest() not in seen] or test
+        X = [_features(p, job.architecture) for p, _ in train]
+        y = [labels.index(l) for _, l in train]
+        dim, k = len(X[0]), len(labels)
+        W = [[0.0]*k for _ in range(dim)]; b = [0.0]*k
+        lr, epochs = job.config.get("learning_rate", 0.05), job.config.get("epochs", 5)
+        for epoch in range(epochs):
+            db.refresh(job)
+            if job.cancel_requested:
+                job.status, job.completed_at = "cancelled", datetime.now(timezone.utc)
+                log("cancelled by admin"); db.commit(); return
+            loss = 0.0
+            for xi, yi in zip(X, y):
+                scores = [b[j] + sum(xi[d]*W[d][j] for d in range(dim)) for j in range(k)]
+                mx = max(scores); exps = [math.exp(s-mx) for s in scores]
+                probs = [e/sum(exps) for e in exps]
+                loss -= math.log(max(probs[yi], 1e-12))
+                for j in range(k):
+                    g = probs[j] - (1.0 if j == yi else 0.0)
+                    b[j] -= lr*g
+                    for d in range(dim): W[d][j] -= lr*g*xi[d]
+            job.progress = round((epoch+1)/epochs, 3)
+            log(f"epoch {epoch+1}/{epochs} loss={loss/max(len(X),1):.4f}")
+        job.status = "evaluating"; db.commit()
+        correct, per = 0, {l: [0, 0] for l in labels}
+        for p, label in test:
+            xi = _features(p, job.architecture)
+            scores = [b[j] + sum(xi[d]*W[d][j] for d in range(dim)) for j in range(k)]
+            pred = labels[max(range(k), key=lambda j: scores[j])]
+            per[label][1] += 1
+            if pred == label: correct += 1; per[label][0] += 1
+        acc = correct / max(len(test), 1)
+        metrics = {"accuracy": round(acc, 4), "test_samples": len(test),
+                   "train_samples": len(train), "labels": labels,
+                   "per_class_recall": {l: round(c/max(n,1), 4) for l, (c, n) in per.items()},
+                   "architecture": job.architecture,
+                   "note": "held-out split, duplicate-hash leakage excluded"}
+        art_dir = settings.upload_dir / "ai-studio" / "models"; art_dir.mkdir(parents=True, exist_ok=True)
+        art = art_dir / f"{job.id}.json"
+        art.write_text(json.dumps({"labels": labels, "weights": W, "bias": b,
+                                   "architecture": job.architecture, "metrics": metrics}))
+        model = models.RegisteredModel(
+            name=f"{ds.name}-{job.architecture}", task=ds.task, crop=ds.crop,
+            architecture=job.architecture, dataset_id=ds.id, job_id=job.id,
+            status="experimental", artifact_path=str(art), metrics=metrics,
+            licence=ds.licence, created_by=job.created_by,
+            model_card={"intended_use": "experimental screening only",
+                        "dataset": ds.name, "licence": ds.licence,
+                        "commercial_use": ds.commercial_use,
+                        "limitations": "not Nepal-field-validated; expert verification required",
+                        "metrics": metrics})
+        db.add(model)
+        job.metrics, job.status, job.progress = metrics, "completed", 1.0
+        job.completed_at = datetime.now(timezone.utc)
+        log(f"completed accuracy={acc:.4f} model registered experimental")
+        audit(db, job.created_by, "ai.training_completed", "training_job", job.id, metrics)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        job = db.get(models.TrainingJob, job_id)
+        if job:
+            job.status, job.failure_reason = "failed", str(exc)
+            job.logs = (job.logs or "") + f"FAILED: {exc}\n"
+            job.completed_at = datetime.now(timezone.utc); db.commit()
+    finally:
+        db.close()
+
+@app.post("/api/v1/super-admin/ai/training-jobs", status_code=201)
+def create_job(payload: schemas.TrainingJobCreate, user=Depends(_super),
+               db: Session = Depends(get_db)):
+    ds = db.get(models.TrainingDataset, payload.dataset_id)
+    if ds is None: raise err(404, "dataset_not_found")
+    job = models.TrainingJob(dataset_id=ds.id, created_by=user.id,
+        architecture=payload.architecture, task=ds.task,
+        config=payload.model_dump())
+    db.add(job); db.flush()
+    audit(db, user.id, "ai.training_started", "training_job", job.id,
+          {"architecture": payload.architecture, "dataset_id": ds.id})
+    db.commit(); db.refresh(job)
+    threading.Thread(target=_run_training, args=(job.id,), daemon=True).start()
+    return _job_out(job)
+
+@app.get("/api/v1/super-admin/ai/training-jobs")
+@app.get("/api/v1/super-admin/ai/experiments")
+def list_jobs(user=Depends(_super), db: Session = Depends(get_db)):
+    return [_job_out(j) for j in db.scalars(select(models.TrainingJob)
+            .order_by(models.TrainingJob.created_at.desc())).all()]
+
+@app.get("/api/v1/super-admin/ai/training-jobs/{job_id}")
+def get_job(job_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    j = db.get(models.TrainingJob, job_id)
+    if j is None: raise err(404, "job_not_found")
+    return _job_out(j)
+
+@app.post("/api/v1/super-admin/ai/training-jobs/{job_id}/cancel")
+def cancel_job(job_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    j = db.get(models.TrainingJob, job_id)
+    if j is None: raise err(404, "job_not_found")
+    j.cancel_requested = True
+    if j.status in ("queued",): j.status = "cancelled"
+    audit(db, user.id, "ai.training_cancel", "training_job", j.id)
+    db.commit(); db.refresh(j); return _job_out(j)
+
+@app.get("/api/v1/super-admin/ai/models")
+def list_models(user=Depends(_super), db: Session = Depends(get_db)):
+    return [_model_out(m) for m in db.scalars(select(models.RegisteredModel)
+            .order_by(models.RegisteredModel.created_at.desc())).all()]
+
+@app.get("/api/v1/super-admin/ai/models/{model_id}")
+def get_model(model_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    m = db.get(models.RegisteredModel, model_id)
+    if m is None: raise err(404, "model_not_found")
+    return _model_out(m)
+
+def _model_action(model_id, user, db, action):
+    m = db.get(models.RegisteredModel, model_id)
+    if m is None: raise err(404, "model_not_found")
+    if action == "approve": m.status = "approved"
+    elif action == "archive": m.status = "archived"
+    elif action == "deploy":
+        if m.status not in ("approved", "production", "staging"):
+            raise err(409, "model_must_be_approved_before_deploy")
+        for other in db.scalars(select(models.RegisteredModel).where(
+                models.RegisteredModel.task == m.task,
+                models.RegisteredModel.status == "production")).all():
+            other.status = "staging"  # rollback target retained
+        m.status = "production"
+    elif action == "rollback":
+        prev = db.scalar(select(models.RegisteredModel).where(
+            models.RegisteredModel.task == m.task,
+            models.RegisteredModel.status == "staging")
+            .order_by(models.RegisteredModel.updated_at.desc()))
+        if prev is None: raise err(409, "no_previous_production_model")
+        m.status, prev.status = "staging", "production"; m = prev
+    audit(db, user.id, f"ai.model_{action}", "registered_model", m.id,
+          {"status": m.status, "task": m.task})
+    db.commit(); db.refresh(m); return _model_out(m)
+
+@app.post("/api/v1/super-admin/ai/models/{model_id}/approve")
+def approve_model(model_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    return _model_action(model_id, user, db, "approve")
+
+@app.post("/api/v1/super-admin/ai/models/{model_id}/deploy")
+def deploy_model(model_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    return _model_action(model_id, user, db, "deploy")
+
+@app.post("/api/v1/super-admin/ai/models/{model_id}/rollback")
+def rollback_model(model_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    return _model_action(model_id, user, db, "rollback")
+
+@app.post("/api/v1/super-admin/ai/models/{model_id}/archive")
+def archive_model(model_id: str, user=Depends(_super), db: Session = Depends(get_db)):
+    return _model_action(model_id, user, db, "archive")

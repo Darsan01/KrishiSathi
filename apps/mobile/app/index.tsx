@@ -140,7 +140,7 @@ export default function DashboardScreen() {
   const isExpert =
     role === "agricultural_expert" ||
     role === "agricultural_administrator" ||
-    role === "platform_administrator" ||
+    role === "platform_administrator" || role === "super_admin" ||
     role === "expert" ||
     role === "agri_admin" ||
     role === "platform_admin";
@@ -150,7 +150,7 @@ export default function DashboardScreen() {
     role === "agri_admin" ||
     role === "platform_admin";
   const isIotAdmin =
-    role === "iot_administrator" || role === "platform_administrator" || role === "iot_admin" || role === "platform_admin";
+    role === "iot_administrator" || role === "platform_administrator" || role === "super_admin" || role === "iot_admin" || role === "platform_admin";
   const isFarmTeam = role === "farmer" || role === "farm_manager";
   const roleKey =
     role === "expert"

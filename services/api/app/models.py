@@ -21,8 +21,10 @@ ROLES = (
     "agricultural_administrator",
     "iot_administrator",
     "platform_administrator",
+    "super_admin",
 )
-ADMIN_ROLES = ("agricultural_administrator", "platform_administrator")
+ADMIN_ROLES = ("agricultural_administrator", "platform_administrator", "super_admin")
+ROLE_HIERARCHY = {r:i for i,r in enumerate(ROLES)}  # super_admin highest
 LANGUAGES = ("en", "ne", "hi")
 
 
@@ -486,3 +488,57 @@ class IrrigationRecord(Base, TimestampMixin):
     method: Mapped[str | None] = mapped_column(String(60), nullable=True)
     source: Mapped[str] = mapped_column(String(30), default="manual", nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class TrainingDataset(Base, TimestampMixin):
+    __tablename__ = "training_datasets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    task: Mapped[str] = mapped_column(String(80), default="tea_leaf_disease", index=True, nullable=False)
+    crop: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    version: Mapped[str] = mapped_column(String(40), default="1.0", nullable=False)
+    source: Mapped[str] = mapped_column(String(500), nullable=False)
+    licence: Mapped[str] = mapped_column(String(200), nullable=False)
+    commercial_use: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    storage_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    status: Mapped[str] = mapped_column(String(40), default="registered", index=True, nullable=False)
+    sample_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    class_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    labels: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    validation: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+class TrainingJob(Base, TimestampMixin):
+    __tablename__ = "training_jobs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    dataset_id: Mapped[str] = mapped_column(ForeignKey("training_datasets.id"), index=True, nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    architecture: Mapped[str] = mapped_column(String(60), nullable=False)
+    task: Mapped[str] = mapped_column(String(80), default="tea_leaf_disease", nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="queued", index=True, nullable=False)
+    progress: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    config: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    logs: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class RegisteredModel(Base, TimestampMixin):
+    __tablename__ = "registered_models"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    task: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    crop: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    architecture: Mapped[str] = mapped_column(String(60), nullable=False)
+    version: Mapped[str] = mapped_column(String(40), default="0.1.0", nullable=False)
+    dataset_id: Mapped[str | None] = mapped_column(ForeignKey("training_datasets.id"), nullable=True)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("training_jobs.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(40), default="experimental", index=True, nullable=False)
+    artifact_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    model_card: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    licence: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)

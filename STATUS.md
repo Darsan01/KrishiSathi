@@ -221,3 +221,12 @@ the dashboard labels simulated data as simulated.
 - Backend pytest 59 passed; i18n 649 keys; web+mobile typecheck; web build passed.
 - Live: satellite status not_configured (Copernicus Sentinel-2), soil lab create 201 + compare 200, GIS farm 200, disease risk low with completeness, irrigation recommendation 200 + relay recommendation_only disabled, yield forecast insufficient_data.
 - Satellite fetching, relay automatic control, DEM/slope derivation remain not-configured/not-implemented by design until credentials/hardware/local validation.
+
+## Audit/repair stage (24 Dec 2026, Partial until parent verifies)
+- Audit docs in docs/audit/ from actual source: mobile localhost root cause, shared mobile role nav, no super_admin before, ML training-platform gaps. Baseline ac23ce5/26cd3c1, 59 backend tests, 649 i18n keys.
+- External limits: physical phone test, GPU availability, owned/licensed datasets, Nepal validation.
+
+## Audit/repair/super-admin/AI-studio verification (24 Dec 2026, parent)
+- Backend 64 tests; i18n 756 keys; web+mobile typecheck; web build.
+- Live: super_admin login + permissions, super-admin overview 200, AI overview 200, public registration forced farmer even when requesting super_admin.
+- Mobile physical-phone, GPU, annotation UI, tabular/time-series trainers remain external/next-pass; training pipeline proven by fixture test.

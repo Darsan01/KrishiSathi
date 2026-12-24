@@ -1,0 +1,2 @@
+# Training pipeline
+Validate dataset (duplicates/near-duplicates, labels, imbalance, corrupted files) -> group/time-aware split (leakage protection) -> configure (seed, epochs, batch, LR, image size, augmentation, CPU/GPU) -> queued background job with status/logs/progress/cancel/retry -> evaluation (accuracy/P/R/macro-F1/confusion/calibration/latency; task-specific metrics) -> registry -> approval -> staging -> production with rollback. No fake progress/metrics; synthetic fixtures labelled test-only.
