@@ -12,7 +12,10 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Chiya Sathi uses the camera so you can photograph a tea leaf for disease screening.",
         "NSPhotoLibraryUsageDescription": "Chiya Sathi uses your photo library so you can choose a tea leaf photo for disease screening.",
-        "NSLocationWhenInUseUsageDescription": "Chiya Sathi uses your location only when you tap to save farm coordinates."
+        "NSLocationWhenInUseUsageDescription": "Chiya Sathi uses your location only when you tap to save farm coordinates.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -25,7 +28,8 @@
         "READ_MEDIA_IMAGES",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION"
-      ]
+      ],
+      "usesCleartextTraffic": true
     },
     "plugins": [
       "expo-router",
