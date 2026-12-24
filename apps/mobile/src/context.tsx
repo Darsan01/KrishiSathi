@@ -22,6 +22,7 @@ import {
 } from "./storage";
 import { darkTheme, lightTheme, type Theme } from "./theme";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 
 const TOKEN_KEY = "chiya.accessToken";
 const REFRESH_KEY = "chiya.refreshToken";
@@ -31,16 +32,33 @@ const REFRESH_KEY = "chiya.refreshToken";
  * EXPO_PUBLIC_API_URL must use the laptop's LAN IP (see .env.example).
  */
 const RAW_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "");
-export const API_URL = RAW_API_URL || "http://localhost:8000";
+/** Expo Go knows the dev computer address (hostUri like 192.168.1.5:8081).
+ *  Derive the backend URL from it so a physical phone works with no .env:
+ *  localhost on the phone would point at the phone itself. */
+function derivedApiUrl(): string {
+  const c = Constants as unknown as {
+    expoConfig?: { hostUri?: string };
+    manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } };
+    linkingUri?: string;
+  };
+  const hostUri = c.expoConfig?.hostUri ?? c.manifest2?.extra?.expoGo?.debuggerHost ?? "";
+  const host = hostUri.split(":")[0]?.trim();
+  if (host && host !== "localhost" && host !== "127.0.0.1") return `http://${host}:8000`;
+  return "";
+}
+const DERIVED_API_URL = derivedApiUrl();
+const envIsLocalhost = /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(RAW_API_URL);
+export const API_URL = RAW_API_URL && !envIsLocalhost ? RAW_API_URL
+  : DERIVED_API_URL || RAW_API_URL || "http://localhost:8000";
 function parseApiConfig() {
   let valid = true; let hostname = "";
   try { const u = new URL(API_URL); hostname = u.hostname; if (!/^https?:$/.test(u.protocol)) valid = false; }
   catch { valid = false; }
   const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
   // Physical phone: localhost is the phone. Android emulator: 10.0.2.2. iOS sim/web: localhost ok.
-  const warning = !RAW_API_URL || !valid ? "common.api_not_configured"
+  const warning = (!RAW_API_URL && !DERIVED_API_URL) || !valid ? "common.api_not_configured"
     : isLocalhost && Platform.OS !== "web" ? "common.api_localhost_warning" : null;
-  return { url: API_URL, configured: !!RAW_API_URL, valid, isLocalhost, warning };
+  return { url: API_URL, configured: !!RAW_API_URL || !!DERIVED_API_URL, valid, isLocalhost, warning };
 }
 export const API_CONFIG = parseApiConfig();
 
