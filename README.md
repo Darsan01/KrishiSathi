@@ -121,8 +121,8 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 # Web      → http://localhost:3000   (new terminal, repo root)
 npm install && npm run dev:web
 
-# Mobile   → Expo Go QR code        (new terminal)
-cd apps/mobile && npx expo start
+# Mobile   → Expo Go QR code        (new terminal, repo root)
+npm run dev:mobile
 ```
 
 ## Honesty rules this project follows

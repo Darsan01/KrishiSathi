@@ -20,7 +20,35 @@ export default function Pwa() {
     const saved = localStorage.getItem("chiya-language");
     if (saved && isLocale(saved)) setLocale(saved);
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      if (process.env.NODE_ENV === "production") {
+        navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+          console.error("Service worker registration failed", error);
+        });
+      } else {
+        void (async () => {
+          const scriptUrl = new URL("/sw.js", window.location.href).href;
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          const appRegistrations = registrations.filter((registration) =>
+            [registration.active, registration.waiting, registration.installing]
+              .some((worker) => worker?.scriptURL === scriptUrl),
+          );
+          if (appRegistrations.length === 0) return;
+
+          await Promise.all(appRegistrations.map((registration) => registration.unregister()));
+          const cacheNames = await caches.keys();
+          await Promise.all(
+            cacheNames
+              .filter((name) => name.startsWith("chiya-shell-"))
+              .map((name) => caches.delete(name)),
+          );
+
+          if (navigator.serviceWorker.controller?.scriptURL === scriptUrl) {
+            window.location.reload();
+          }
+        })().catch((error: unknown) => {
+          console.error("Development service worker cleanup failed", error);
+        });
+      }
     }
     const onPrompt = (e: Event) => {
       e.preventDefault();

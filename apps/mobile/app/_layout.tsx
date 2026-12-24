@@ -1,12 +1,12 @@
 import { Tabs, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
-import { Text } from "react-native";
+import { Text, type ColorValue } from "react-native";
 import { AppProvider, useApp } from "../src/context";
 import { Loading } from "../src/components";
 
 /** Text tab icons (no emoji-as-icon dependency, screen-reader labels via title). */
-function TabIcon({ glyph, color }: { glyph: string; color: string }) {
+function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   return <Text style={{ color, fontSize: 18, fontWeight: "700" }}>{glyph}</Text>;
 }
 

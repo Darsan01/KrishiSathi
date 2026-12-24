@@ -130,6 +130,7 @@ function download(filename: string, content: string, type: string) {
 const numOrUndef = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
 export default function Home() {
+  const [hydrated, setHydrated] = useState(false);
   const [locale, setLocale] = useState<Locale>("en");
   const t = useMemo(() => createTranslator(locale), [locale]);
   const [section, setSection] = useState<Section>("dashboard");
@@ -196,6 +197,10 @@ export default function Home() {
         .catch(() => { tokenRef.current = null; sessionStorage.removeItem("chiya-token"); });
     }
   }, [api]);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -332,6 +337,8 @@ export default function Home() {
       </select>
     </div>
   );
+
+  if (!hydrated) return null;
 
   if (!entered) {
     return (
