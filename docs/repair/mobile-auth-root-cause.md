@@ -1,0 +1,2 @@
+# Mobile auth root cause
+`EXPO_PUBLIC_API_URL` unset -> http://localhost:8000 -> phone tries itself -> network failure on register/login. Fix: set apps/mobile/.env EXPO_PUBLIC_API_URL=http://<laptop-LAN-IP>:8000, backend bound 0.0.0.0, same Wi-Fi, firewall allows 8000; Android emulator 10.0.2.2; iOS simulator localhost; production HTTPS. Diagnostics screen tests real /health; never fake success. Physical-device confirmation is the user's test.

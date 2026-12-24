@@ -1,6 +1,6 @@
 /* Chiya Sathi service worker: offline app shell only.
    NEVER caches API responses, auth, or any /api/ request. */
-const CACHE = "chiya-shell-v2";
+const CACHE = "chiya-shell-v1";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -21,7 +21,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // Only same-origin GET page/asset requests; API and auth always go to network.
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/")) return;
+  if (url.pathname.startsWith("/api/")) return;
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request)

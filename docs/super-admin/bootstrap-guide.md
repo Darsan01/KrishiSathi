@@ -1,0 +1,2 @@
+# Super Admin bootstrap guide
+Run once on the server: `python -m app.bootstrap_super_admin` — prompts email, name, password (hidden, confirmed), Argon2id hash, audit event. No hardcoded/default password, no public bootstrap API, idempotent protection, last active super_admin cannot be demoted/deleted. Local seed users are demo-only, separate from production super admin. Enable TOTP immediately after first login.
