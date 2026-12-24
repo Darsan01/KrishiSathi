@@ -1,0 +1,11 @@
+{
+  "exports": {
+    ".": "./src/tokens.ts"
+  },
+  "main": "src/tokens.ts",
+  "name": "@chiya/design-tokens",
+  "private": true,
+  "types": "src/tokens.ts",
+  "version": "0.1.0",
+  "type": "module"
+}

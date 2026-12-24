@@ -1,0 +1,15 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "@chiya/i18n": ["../../packages/i18n/src/index.ts"],
+      "@chiya/design-tokens": ["../../packages/design-tokens/src/tokens.ts"],
+      "@chiya/shared-types": ["../../packages/shared-types/src/types.ts"],
+      "@chiya/api-client": ["../../packages/api-client/src/client.ts"],
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["app", "src", "babel.config.js", "metro.config.js"]
+}

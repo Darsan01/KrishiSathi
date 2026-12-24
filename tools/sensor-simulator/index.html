@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chiya Sathi — Sensor Simulator (SIMULATED data)</title>
+<style>
+  :root { --green:#238b43; --green-dark:#176632; --accent:#f1a83b; --ink:#1d2821;
+          --muted:#6d7770; --line:#e6ebe7; --surface:#fff; --soft:#eaf6ec; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+         background:#eef3ef; color:var(--ink); }
+  header { background:linear-gradient(135deg,var(--green-dark),var(--green));
+           color:#fff; padding:20px; }
+  header h1 { margin:0 0 4px; font-size:22px; }
+  .badge { display:inline-block; background:var(--accent); color:#3a2703;
+           font-weight:800; font-size:12px; padding:3px 10px; border-radius:999px; }
+  main { max-width:920px; margin:0 auto; padding:18px; display:grid; gap:16px; }
+  section { background:var(--surface); border:1px solid var(--line);
+            border-radius:18px; padding:18px; box-shadow:0 10px 28px rgba(27,67,42,.09); }
+  label { display:block; font-size:13px; font-weight:700; margin:10px 0 4px; }
+  input { width:100%; padding:10px 12px; border:1px solid var(--line);
+          border-radius:12px; font:inherit; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px){ .row{grid-template-columns:1fr;} }
+  button { border:0; border-radius:13px; padding:12px 18px; font-weight:800;
+           cursor:pointer; font:inherit; }
+  #startBtn { background:var(--green); color:#fff; }
+  #stopBtn { background:var(--soft); color:var(--green-dark); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .card { background:var(--soft); border-radius:14px; padding:12px; }
+  .card small { color:var(--muted); display:block; }
+  .card b { font-size:20px; }
+  #log { background:#0f1a13; color:#c9f2d4; border-radius:14px; padding:14px;
+         height:240px; overflow:auto; font:12px/1.6 ui-monospace, monospace;
+         white-space:pre-wrap; word-break:break-word; }
+  .hint { color:var(--muted); font-size:13px; line-height:1.55; }
+  canvas { width:100%; height:120px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌱 Chiya Sathi Sensor Simulator</h1>
+  <span class="badge">SIMULATED DATA — not physical measurements</span>
+  <p style="margin:8px 0 0;opacity:.92">Test the full sensor flow locally:
+     this page → API telemetry ingestion → database → dashboard.
+     No hardware needed.</p>
+</header>
+<main>
+  <section>
+    <h2 style="margin-top:0">Connection</h2>
+    <div class="row">
+      <div><label for="apiUrl">API URL</label>
+        <input id="apiUrl" value="http://localhost:8000"></div>
+      <div><label for="interval">Interval (seconds)</label>
+        <input id="interval" type="number" min="1" value="5"></div>
+      <div><label for="deviceId">Simulated device ID</label>
+        <input id="deviceId" placeholder="UUID from device registration"></div>
+      <div><label for="deviceSecret">Device secret</label>
+        <input id="deviceSecret" type="password" placeholder="Shown once at registration"></div>
+    </div>
+    <p class="hint">Register a device with <b>is_simulated = true</b> in the app
+      (or run <code>python simulator.py --once</code> once — it prints the
+      device ID and secret), then paste them here. The secret stays in this
+      browser tab only; it is never stored. If the API rejects requests from
+      this page, check the backend CORS settings allow your local origin.</p>
+    <div style="display:flex;gap:10px;margin-top:12px">
+      <button id="startBtn">▶ Start sending simulated readings</button>
+      <button id="stopBtn" disabled>■ Stop</button>
+      <button id="onceBtn" style="background:#fff;border:1px solid var(--line)">Send once</button>
+    </div>
+    <p id="status" class="hint" role="status">Idle.</p>
+  </section>
+
+  <section>
+    <h2 style="margin-top:0">Latest simulated readings</h2>
+    <div class="cards" id="cards"></div>
+    <canvas id="chart" width="860" height="120" aria-label="Soil moisture history chart"></canvas>
+    <p class="hint">Chart: soil moisture % over recent simulated payloads.</p>
+  </section>
+
+  <section>
+    <h2 style="margin-top:0">Live log</h2>
+    <div id="log" aria-live="polite"></div>
+  </section>
+</main>
+<script src="simulator.js"></script>
+</body>
+</html>

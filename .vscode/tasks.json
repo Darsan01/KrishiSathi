@@ -1,0 +1,152 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Chiya: 0 START EVERYTHING (one click)",
+      "type": "shell",
+      "command": "./start-chiya.sh",
+      "windows": {
+        "command": "START_CHIYA.bat"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 1 Setup Backend (venv + install + seed)",
+      "type": "shell",
+      "command": "cd services/api && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m app.seed",
+      "windows": {
+        "command": "cd services\\api && python -m venv .venv && .venv\\Scripts\\pip install -r requirements.txt && .venv\\Scripts\\python -m app.seed"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 2 Run Backend API (port 8000)",
+      "type": "shell",
+      "command": "cd services/api && .venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+      "windows": {
+        "command": "cd services\\api && .venv\\Scripts\\uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 3 Setup Web + Mobile (npm install)",
+      "type": "shell",
+      "command": "npm install",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 4 Run Web App (port 3000)",
+      "type": "shell",
+      "command": "npm run dev:web",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 5 Run Mobile (Expo Go QR)",
+      "type": "shell",
+      "command": "cd apps/mobile && npx expo start",
+      "windows": {
+        "command": "cd apps\\mobile && npx expo start"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 6 Sensor Simulator (once)",
+      "type": "shell",
+      "command": "cd tools/sensor-simulator && python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt && .venv/bin/python simulator.py --once",
+      "windows": {
+        "command": "cd tools\\sensor-simulator && python -m venv .venv && .venv\\Scripts\\pip install -q -r requirements.txt && .venv\\Scripts\\python simulator.py --once"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 7 Sensor Simulator (continuous)",
+      "type": "shell",
+      "command": "cd tools/sensor-simulator && .venv/bin/python simulator.py --interval 10",
+      "windows": {
+        "command": "cd tools\\sensor-simulator && .venv\\Scripts\\python simulator.py --interval 10"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 8 Run All Tests",
+      "type": "shell",
+      "command": "cd services/api && .venv/bin/python -m pytest -q && cd ../.. && npm run i18n:check && npm run typecheck",
+      "windows": {
+        "command": "cd services\\api && .venv\\Scripts\\python -m pytest -q && cd ..\\.. && npm run i18n:check && npm run typecheck"
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 9 Setup AI Model (torch, first time only)",
+      "type": "shell",
+      "command": "cd services/ml-service && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-ml.txt",
+      "windows": {
+        "command": "cd services\\ml-service && python -m venv .venv && .venv\\Scripts\\pip install -r requirements.txt -r requirements-ml.txt"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chiya: 10 Run AI Model Service (port 8001)",
+      "type": "shell",
+      "command": "cd services/ml-service && .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8001",
+      "windows": {
+        "command": "cd services\\ml-service && .venv\\Scripts\\python -m uvicorn main:app --host 127.0.0.1 --port 8001"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

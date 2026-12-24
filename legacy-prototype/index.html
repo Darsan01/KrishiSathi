@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f8d43" />
+  <meta name="description" content="Chiya Sathi AI - smart tea farming mobile frontend prototype" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>Chiya Sathi AI Pro</title>
+</head>
+<body>
+  <div class="app-stage">
+    <main class="phone-shell" id="app">
+      <div class="phone-notch"></div>
+      <div class="status-bar">
+        <span id="clock">9:41</span>
+        <span class="status-icons">▮▮▮ ᯤ ▰</span>
+      </div>
+
+      <div class="offline-banner" id="offlineBanner">You are offline. AI scan and saved records are still available.</div>
+
+      <!-- ONBOARDING -->
+      <section class="screen active onboarding-screen" data-screen="onboarding">
+        <div class="onboarding-visual">
+          <img src="assets/tea-hero.svg" alt="Tea farm" />
+          <div class="brand-logo"><span>🌱</span><b>Chiya Sathi AI</b></div>
+        </div>
+        <div class="onboarding-copy">
+          <span class="eyebrow">SMART TEA FARMING</span>
+          <h1>Healthy tea plants, better harvests.</h1>
+          <p>Scan leaves, detect diseases, receive organic treatment guidance, monitor farms and connect with experts.</p>
+          <div class="dots"><i class="active"></i><i></i><i></i></div>
+          <button class="btn primary full" data-go="auth">Get Started</button>
+          <button class="btn text full" id="demoAccess">Continue as Demo Farmer</button>
+        </div>
+      </section>
+
+      <!-- AUTH -->
+      <section class="screen" data-screen="auth">
+        <header class="app-header transparent">
+          <button class="icon-btn" data-back aria-label="Back">←</button>
+          <h2>Welcome</h2>
+          <button class="icon-btn" id="authLanguage">🌐</button>
+        </header>
+        <div class="screen-scroll auth-wrap">
+          <div class="auth-logo">🌱</div>
+          <h1>Chiya Sathi AI</h1>
+          <p class="muted center">Your intelligent tea farming companion</p>
+          <div class="segmented" id="authTabs">
+            <button class="active" data-auth-tab="login">Login</button>
+            <button data-auth-tab="register">Register</button>
+          </div>
+
+          <form class="form active" id="loginForm" data-auth-form="login">
+            <label>Phone or email<input required type="text" id="loginUser" placeholder="farmer@example.com" /></label>
+            <label>Password
+              <div class="password-field"><input required type="password" id="loginPassword" placeholder="Enter password" /><button type="button" class="password-toggle">👁</button></div>
+            </label>
+            <div class="form-row between"><label class="check"><input type="checkbox" checked /> Remember me</label><button type="button" class="link-btn" id="forgotPassword">Forgot password?</button></div>
+            <button class="btn primary full" type="submit">Login</button>
+          </form>
+
+          <form class="form" id="registerForm" data-auth-form="register">
+            <div class="two-col">
+              <label>First name<input required type="text" placeholder="Darsan" /></label>
+              <label>Last name<input required type="text" placeholder="Khanal" /></label>
+            </div>
+            <label>Phone number<input required type="tel" placeholder="+977 / +44..." /></label>
+            <label>District<select required><option value="">Choose district</option><option>Ilam</option><option>Jhapa</option><option>Panchthar</option><option>Dhankuta</option><option>Other</option></select></label>
+            <label>Password<div class="password-field"><input required minlength="6" type="password" placeholder="Minimum 6 characters" /><button type="button" class="password-toggle">👁</button></div></label>
+            <label class="check terms"><input required type="checkbox" /> I agree to privacy and responsible AI guidance.</label>
+            <button class="btn primary full" type="submit">Create Farmer Account</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- HOME -->
+      <section class="screen" data-screen="home">
+        <header class="home-header">
+          <div>
+            <span class="muted small" data-i18n="greetingTime">Good morning</span>
+            <h2><span data-i18n="namaste">Namaste</span>, <span id="farmerName">Darsan</span> 👋</h2>
+          </div>
+          <div class="header-actions">
+            <button class="round-btn" data-go="ai-assistant" aria-label="AI assistant">✨</button>
+            <button class="round-btn has-dot" data-go="notifications" aria-label="Notifications">🔔</button>
+          </div>
+        </header>
+
+        <div class="screen-scroll home-scroll">
+          <article class="location-weather card clickable" data-go="weather">
+            <div>
+              <span class="eyebrow">DHARAN, SUNSARI</span>
+              <div class="weather-main"><span>🌤️</span><b>24°C</b></div>
+              <small>Partly cloudy</small>
+            </div>
+            <div class="mini-stats">
+              <span>💧 <b>78%</b><small>Humidity</small></span>
+              <span>🌧 <b>20%</b><small>Rain</small></span>
+              <span>🌬 <b>8 km/h</b><small>Wind</small></span>
+            </div>
+          </article>
+
+          <article class="scan-hero clickable" data-go="scan">
+            <div>
+              <span class="eyebrow light">AI PLANT DOCTOR</span>
+              <h2>Scan a tea leaf</h2>
+              <p>Detect disease, pests and severity in seconds.</p>
+              <button class="btn white">Start Scan <span>→</span></button>
+            </div>
+            <div class="scan-hero-icon">📷</div>
+          </article>
+
+          <div class="section-head"><h3>Farm overview</h3><button class="link-btn" data-go="analytics">View analytics</button></div>
+          <div class="stat-grid">
+            <article class="stat-card"><span class="stat-icon green">🌿</span><div><b>3</b><small>Active farms</small></div></article>
+            <article class="stat-card"><span class="stat-icon blue">📷</span><div><b id="scanCountHome">24</b><small>Total scans</small></div></article>
+            <article class="stat-card"><span class="stat-icon orange">⚠️</span><div><b>2</b><small>Need action</small></div></article>
+            <article class="stat-card"><span class="stat-icon purple">✅</span><div><b>86%</b><small>Farm health</small></div></article>
+          </div>
+
+          <div class="section-head"><h3>Quick tools</h3><button class="link-btn" id="customizeTools">Customise</button></div>
+          <div class="quick-tools">
+            <button data-go="farms"><span>🗺️</span><b>My Farms</b></button>
+            <button data-go="soil"><span>🧪</span><b>Soil Check</b></button>
+            <button data-go="manure"><span>🐄</span><b>Manure Guide</b></button>
+            <button data-go="tasks"><span>📅</span><b>Tasks</b></button>
+            <button data-go="sensors"><span>📡</span><b>Sensors</b></button>
+            <button data-go="disease-library"><span>📚</span><b>Disease Library</b></button>
+            <button data-go="expert"><span>👩‍🌾</span><b>Ask Expert</b></button>
+            <button data-go="marketplace"><span>🛒</span><b>Marketplace</b></button>
+          </div>
+
+          <article class="risk-banner">
+            <div class="risk-icon">⚠️</div>
+            <div><b>High fungal risk tomorrow</b><p>Humidity and rainfall may increase brown blight risk in Plot B.</p></div>
+            <button data-go="weather">›</button>
+          </article>
+
+          <div class="section-head"><h3>Recent diagnosis</h3><button class="link-btn" data-go="history">See all</button></div>
+          <article class="history-card clickable" data-go="result">
+            <img src="assets/leaf-disease.svg" alt="Diseased tea leaf" />
+            <div class="grow"><b>Brown Blight</b><small>Sunsari Farm · Plot B</small><span>Today, 10:30 AM</span></div>
+            <span class="status-pill warning">Medium</span>
+          </article>
+
+          <div class="section-head"><h3>Today’s tasks</h3><button class="link-btn" data-go="tasks">Manage</button></div>
+          <div id="homeTaskList" class="task-preview"></div>
+        </div>
+      </section>
+
+      <!-- SCAN -->
+      <section class="screen dark-screen" data-screen="scan">
+        <header class="camera-header">
+          <button class="icon-btn light" data-back>←</button>
+          <h2>Scan Tea Leaf</h2>
+          <button class="icon-btn light" id="flashToggle">⚡</button>
+        </header>
+        <div class="camera-preview" id="cameraPreview">
+          <img id="scanPreviewImage" src="assets/leaf-healthy.svg" alt="Tea leaf preview" />
+          <div class="camera-grid"></div>
+          <div class="scan-frame"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>
+          <div class="camera-tip"><b>Place one leaf inside the frame</b><small>Use natural light and keep the image steady</small></div>
+        </div>
+        <div class="camera-bottom">
+          <label class="camera-action">
+            <input type="file" id="leafUpload" accept="image/*" hidden />
+            <span>🖼️</span><small>Gallery</small>
+          </label>
+          <button class="shutter" id="captureButton"><span></span></button>
+          <button class="camera-action" id="scanTips"><span>💡</span><small>Tips</small></button>
+        </div>
+        <div class="scan-loader" id="scanLoader">
+          <div class="ai-orb">✨</div>
+          <h3>AI is analysing the leaf</h3>
+          <p id="scanStep">Checking image quality...</p>
+          <div class="progress"><i id="scanProgress"></i></div>
+          <span id="scanPercent">0%</span>
+        </div>
+      </section>
+
+      <!-- RESULT -->
+      <section class="screen" data-screen="result">
+        <header class="app-header">
+          <button class="icon-btn" data-back>←</button><h2>Diagnosis Result</h2><button class="icon-btn" id="shareResult">↗</button>
+        </header>
+        <div class="screen-scroll">
+          <div class="diagnosis-alert danger"><span>⚠️</span><b>Disease detected</b><small>AI preliminary diagnosis</small></div>
+          <div class="result-image-wrap">
+            <img id="resultImage" src="assets/leaf-disease.svg" alt="Result leaf" />
+            <span class="ai-label">AI analysed</span>
+            <button class="zoom-btn" id="zoomResult">⛶</button>
+          </div>
+          <div class="result-title">
+            <div><span class="eyebrow">MOST LIKELY CONDITION</span><h1>Brown Blight</h1><p>ब्राउन ब्लाइट</p></div>
+            <div class="confidence-ring"><b>93%</b><small>Confidence</small></div>
+          </div>
+          <div class="metric-row">
+            <article><span>Severity</span><b class="warning-text">Medium</b></article>
+            <article><span>Affected area</span><b>28%</b></article>
+            <article><span>Spread risk</span><b class="danger-text">High</b></article>
+          </div>
+          <div class="card">
+            <div class="section-head compact"><h3>Why this result?</h3><button class="link-btn" id="showHeatmap">Show heatmap</button></div>
+            <p class="body-copy">The model found multiple brown circular lesions with darker margins, matching common visual patterns of brown blight.</p>
+            <div class="symptom-tags"><span>Brown lesions</span><span>Dry tissue</span><span>Leaf spots</span></div>
+          </div>
+          <div class="action-grid">
+            <button class="btn primary" data-go="treatment">View Treatment</button>
+            <button class="btn soft" id="saveDiagnosis">Save Result</button>
+            <button class="btn outline" data-go="expert">Ask an Expert</button>
+            <button class="btn outline" id="scheduleFollowup">Follow-up Scan</button>
+          </div>
+          <p class="medical-note">This result is an AI-assisted screening result. Confirm serious, unusual or spreading cases with a qualified agricultural professional.</p>
+        </div>
+      </section>
+
+      <!-- TREATMENT -->
+      <section class="screen" data-screen="treatment">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Treatment Plan</h2><button class="icon-btn" id="bookmarkTreatment">☆</button></header>
+        <div class="tabs sticky-tabs" id="treatmentTabs">
+          <button class="active" data-tab="immediate">Immediate</button>
+          <button data-tab="organic">Organic</button>
+          <button data-tab="prevention">Prevention</button>
+          <button data-tab="chemical">Chemical</button>
+        </div>
+        <div class="screen-scroll tab-scroll">
+          <div class="tab-panel active" data-panel="immediate">
+            <article class="timeline-card">
+              <div class="timeline-step"><span>1</span><div><b>Remove infected leaves</b><p>Collect severely affected leaves and dispose of them away from healthy plants.</p></div></div>
+              <div class="timeline-step"><span>2</span><div><b>Improve airflow</b><p>Prune overcrowded branches and avoid dense shade around affected plants.</p></div></div>
+              <div class="timeline-step"><span>3</span><div><b>Reduce leaf wetness</b><p>Avoid overhead irrigation and improve drainage after rain.</p></div></div>
+              <div class="timeline-step"><span>4</span><div><b>Monitor for 7 days</b><p>Take another scan from the same plot and compare severity.</p></div></div>
+            </article>
+            <button class="btn primary full" id="addTreatmentTasks">Add these steps to Tasks</button>
+          </div>
+          <div class="tab-panel" data-panel="organic">
+            <article class="feature-card organic-card">
+              <span class="feature-icon">🐄</span>
+              <div><h3>Well-decomposed farmyard manure</h3><p>Use fully decomposed cow or buffalo dung manure. Avoid fresh dung directly around young roots.</p></div>
+            </article>
+            <article class="card">
+              <h3>Compost checklist</h3>
+              <ul class="check-list">
+                <li>Use decomposed dung, dry leaves and crop residue.</li>
+                <li>Keep the pile moist, not waterlogged.</li>
+                <li>Turn it regularly for even decomposition.</li>
+                <li>Use the quantity advised for plant age and soil test.</li>
+              </ul>
+              <button class="btn soft full" data-go="manure">Open Manure Guide</button>
+            </article>
+          </div>
+          <div class="tab-panel" data-panel="prevention">
+            <article class="card">
+              <h3>Prevention checklist</h3>
+              <label class="check-row"><input type="checkbox" /> Inspect leaves every week</label>
+              <label class="check-row"><input type="checkbox" /> Clean pruning tools</label>
+              <label class="check-row"><input type="checkbox" /> Keep drainage channels open</label>
+              <label class="check-row"><input type="checkbox" /> Avoid overcrowded branches</label>
+              <label class="check-row"><input type="checkbox" /> Record infected plot locations</label>
+            </article>
+          </div>
+          <div class="tab-panel" data-panel="chemical">
+            <article class="warning-card">
+              <span>🧤</span>
+              <div><b>Professional guidance required</b><p>This prototype does not calculate pesticide dosage. Use only locally approved products, follow labels and wear protective equipment.</p></div>
+            </article>
+            <button class="btn primary full" data-go="expert">Contact Agricultural Expert</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FARMS -->
+      <section class="screen" data-screen="farms">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>My Farms</h2><button class="icon-btn" id="openAddFarm">＋</button></header>
+        <div class="screen-scroll">
+          <div class="search-box"><span>⌕</span><input id="farmSearch" placeholder="Search farms or locations" /></div>
+          <div class="farm-list" id="farmList"></div>
+          <article class="card">
+            <div class="section-head compact"><h3>Portfolio health</h3><span class="status-pill healthy">Good</span></div>
+            <div class="health-meter"><i style="width:86%"></i></div>
+            <div class="metric-row plain">
+              <article><span>Healthy plots</span><b>9</b></article>
+              <article><span>At risk</span><b class="warning-text">2</b></article>
+              <article><span>Critical</span><b class="danger-text">1</b></article>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- FARM DETAIL -->
+      <section class="screen" data-screen="farm-detail">
+        <header class="app-header overlay-header"><button class="icon-btn light" data-back>←</button><h2 id="farmDetailTitle">Sunsari Tea Farm</h2><button class="icon-btn light" id="farmMenu">⋯</button></header>
+        <div class="farm-hero"><img src="assets/farm.svg" alt="Tea farm" /><div><span>📍 Dharan, Sunsari</span><b>12.5 hectares</b></div></div>
+        <div class="screen-scroll farm-detail-scroll">
+          <div class="quick-tools compact-tools">
+            <button data-go="scan"><span>📷</span><b>Scan</b></button>
+            <button data-go="sensors"><span>📡</span><b>Sensors</b></button>
+            <button data-go="tasks"><span>📅</span><b>Tasks</b></button>
+            <button data-go="analytics"><span>📊</span><b>Analytics</b></button>
+          </div>
+          <div class="section-head"><h3>Plot status</h3><button class="link-btn" id="addPlot">Add plot</button></div>
+          <div class="plot-list">
+            <article><span class="plot-map green-bg">A</span><div class="grow"><b>Plot A</b><small>4.2 ha · Last scan today</small></div><span class="status-pill healthy">Healthy</span></article>
+            <article><span class="plot-map orange-bg">B</span><div class="grow"><b>Plot B</b><small>3.8 ha · Brown blight detected</small></div><span class="status-pill warning">Inspect</span></article>
+            <article><span class="plot-map green-bg">C</span><div class="grow"><b>Plot C</b><small>4.5 ha · Last scan 2 days ago</small></div><span class="status-pill healthy">Healthy</span></article>
+          </div>
+          <article class="card">
+            <div class="section-head compact"><h3>Recent activity</h3><button class="link-btn" data-go="history">See history</button></div>
+            <div class="activity-line"><span>📷</span><div><b>Leaf scan completed</b><small>Plot B · 10:30 AM</small></div></div>
+            <div class="activity-line"><span>💧</span><div><b>Moisture alert cleared</b><small>Plot A · Yesterday</small></div></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- SENSORS -->
+      <section class="screen" data-screen="sensors">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Smart Sensors</h2><button class="icon-btn" id="refreshSensors">↻</button></header>
+        <div class="screen-scroll">
+          <div class="sensor-summary card">
+            <div><span class="live-dot"></span><b>3 devices online</b><small>Updated just now</small></div>
+            <button class="btn tiny outline" id="pairSensor">Pair device</button>
+          </div>
+          <div class="sensor-grid">
+            <article><span>💧</span><small>Soil moisture</small><b>32%</b><em class="warning-text">Low</em></article>
+            <article><span>🌡️</span><small>Air temperature</small><b>27°C</b><em>Normal</em></article>
+            <article><span>☁️</span><small>Humidity</small><b>78%</b><em class="warning-text">High</em></article>
+            <article><span>🌱</span><small>Soil temperature</small><b>22°C</b><em>Normal</em></article>
+            <article><span>☀️</span><small>Light intensity</small><b>68%</b><em>Good</em></article>
+            <article><span>🚰</span><small>Water tank</small><b>74%</b><em>Good</em></article>
+          </div>
+          <article class="risk-banner blue-risk">
+            <div class="risk-icon">💧</div><div><b>Plot B moisture is low</b><p>Rain is expected tomorrow. Consider light irrigation only if the soil continues drying.</p></div><button data-go="tasks">›</button>
+          </article>
+          <article class="card">
+            <div class="section-head compact"><h3>Moisture trend</h3><select id="sensorRange"><option>24 hours</option><option>7 days</option><option>30 days</option></select></div>
+            <canvas id="sensorChart" width="360" height="170"></canvas>
+          </article>
+        </div>
+      </section>
+
+      <!-- WEATHER -->
+      <section class="screen" data-screen="weather">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Weather & Risk</h2><button class="icon-btn" id="weatherLocation">⌖</button></header>
+        <div class="screen-scroll">
+          <article class="weather-large">
+            <span class="eyebrow light">DHARAN, SUNSARI</span>
+            <div class="weather-big"><div><b>24°</b><span>Partly cloudy</span></div><span>🌤️</span></div>
+            <div class="weather-detail"><span>Feels 25°</span><span>Humidity 78%</span><span>Wind 8 km/h</span></div>
+          </article>
+          <article class="risk-score-card">
+            <div class="risk-gauge"><b>72</b><small>Risk score</small></div>
+            <div><span class="status-pill warning">High fungal risk</span><p>Humidity above 75% and expected rain may favour fungal spread.</p></div>
+          </article>
+          <div class="section-head"><h3>7-day forecast</h3><button class="link-btn" id="weatherDetails">Details</button></div>
+          <div class="forecast-list">
+            <article><b>Today</b><span>🌤️</span><span>24° / 18°</span><em>20%</em></article>
+            <article><b>Tomorrow</b><span>🌧️</span><span>23° / 17°</span><em class="danger-text">80%</em></article>
+            <article><b>Thursday</b><span>🌦️</span><span>24° / 18°</span><em>55%</em></article>
+            <article><b>Friday</b><span>☀️</span><span>26° / 19°</span><em>10%</em></article>
+            <article><b>Saturday</b><span>☀️</span><span>27° / 20°</span><em>10%</em></article>
+          </div>
+          <article class="card">
+            <h3>Smart recommendations</h3>
+            <ul class="recommend-list">
+              <li><span>🌧️</span><div><b>Delay irrigation</b><small>Rain is expected tomorrow evening.</small></div></li>
+              <li><span>🍃</span><div><b>Inspect Plot B</b><small>Check lower leaves for new brown lesions.</small></div></li>
+              <li><span>🧹</span><div><b>Clear drainage</b><small>Prepare channels before heavy rainfall.</small></div></li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- TASKS -->
+      <section class="screen" data-screen="tasks">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Farm Tasks</h2><button class="icon-btn" id="openAddTask">＋</button></header>
+        <div class="screen-scroll">
+          <div class="date-strip" id="dateStrip">
+            <button><small>MON</small><b>15</b></button><button class="active"><small>TUE</small><b>16</b></button><button><small>WED</small><b>17</b></button><button><small>THU</small><b>18</b></button><button><small>FRI</small><b>19</b></button>
+          </div>
+          <div class="task-filters"><button class="active" data-task-filter="all">All</button><button data-task-filter="pending">Pending</button><button data-task-filter="done">Completed</button></div>
+          <div id="taskList" class="task-list"></div>
+        </div>
+      </section>
+
+      <!-- HISTORY -->
+      <section class="screen" data-screen="history">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Scan History</h2><button class="icon-btn" id="historyFilter">⌁</button></header>
+        <div class="screen-scroll">
+          <div class="search-box"><span>⌕</span><input id="historySearch" placeholder="Search disease, farm or plot" /></div>
+          <div class="history-tabs"><button class="active">All</button><button>Diseases</button><button>Pests</button><button>Healthy</button></div>
+          <div id="historyList"></div>
+        </div>
+      </section>
+
+      <!-- SOIL -->
+      <section class="screen" data-screen="soil">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Soil Health Check</h2><button class="icon-btn" id="soilHelp">?</button></header>
+        <div class="screen-scroll">
+          <img class="feature-illustration" src="assets/soil.svg" alt="Plant roots and soil" />
+          <div class="card">
+            <h3>Enter soil test values</h3>
+            <form id="soilForm" class="form active">
+              <label>Soil pH<input type="number" step="0.1" min="0" max="14" id="soilPh" value="4.8" required /></label>
+              <div class="two-col">
+                <label>Nitrogen<input type="number" min="0" id="soilN" value="45" required /></label>
+                <label>Phosphorus<input type="number" min="0" id="soilP" value="22" required /></label>
+              </div>
+              <div class="two-col">
+                <label>Potassium<input type="number" min="0" id="soilK" value="38" required /></label>
+                <label>Organic matter %<input type="number" step="0.1" min="0" id="soilOrganic" value="2.6" required /></label>
+              </div>
+              <label>Drainage condition<select id="soilDrainage"><option>Good</option><option>Moderate</option><option>Poor</option></select></label>
+              <button class="btn primary full" type="submit">Analyse Soil</button>
+            </form>
+          </div>
+          <div id="soilResult"></div>
+        </div>
+      </section>
+
+      <!-- MANURE -->
+      <section class="screen" data-screen="manure">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Organic Manure Guide</h2><button class="icon-btn" id="saveManureGuide">☆</button></header>
+        <div class="screen-scroll">
+          <article class="manure-hero">
+            <span>🐄</span><div><h2>Farmyard Manure</h2><p>गाई वा भैंसीको राम्ररी पाकेको गोबर मल</p></div>
+          </article>
+          <article class="card">
+            <h3>Safe preparation</h3>
+            <div class="step-grid">
+              <span><b>1</b><small>Collect dung and dry plant material</small></span>
+              <span><b>2</b><small>Layer and keep slightly moist</small></span>
+              <span><b>3</b><small>Turn the pile regularly</small></span>
+              <span><b>4</b><small>Use only when fully decomposed</small></span>
+            </div>
+          </article>
+          <article class="card">
+            <h3>Manure planning calculator</h3>
+            <form id="manureForm" class="form active">
+              <label>Farm area (hectares)<input type="number" min=".1" step=".1" id="manureArea" value="1" required /></label>
+              <label>Plant age<select id="plantAge"><option value="young">Young plants</option><option value="mature" selected>Mature plants</option></select></label>
+              <label>Soil organic matter<select id="organicLevel"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+              <button class="btn primary full" type="submit">Create Planning Estimate</button>
+            </form>
+          </article>
+          <div id="manureResult"></div>
+          <p class="medical-note">Planning estimates are educational only. Final quantity should follow local soil-test results and qualified agricultural advice.</p>
+        </div>
+      </section>
+
+      <!-- DISEASE LIBRARY -->
+      <section class="screen" data-screen="disease-library">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Disease Library</h2><button class="icon-btn" id="libraryFilter">⌁</button></header>
+        <div class="screen-scroll">
+          <div class="search-box"><span>⌕</span><input id="diseaseSearch" placeholder="Search diseases or symptoms" /></div>
+          <div class="chip-row"><button class="active">All</button><button>Fungal</button><button>Pest</button><button>Nutrient</button></div>
+          <div class="disease-grid" id="diseaseGrid"></div>
+        </div>
+      </section>
+
+      <!-- AI ASSISTANT -->
+      <section class="screen" data-screen="ai-assistant">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><div class="assistant-title"><span>✨</span><div><h2>Chiya AI Assistant</h2><small>Verified tea knowledge prototype</small></div></div><button class="icon-btn" id="clearChat">⌫</button></header>
+        <div class="chat-area" id="chatArea">
+          <div class="chat-message bot"><span class="bot-avatar">🌱</span><div><p>Namaste! Ask me about tea disease symptoms, compost preparation, farm tasks or your recent scans.</p><small>Now</small></div></div>
+        </div>
+        <div class="suggestions" id="chatSuggestions"><button>Why are leaves yellow?</button><button>How to make compost?</button><button>Show recent scan</button></div>
+        <form class="chat-input" id="chatForm"><button type="button" id="voiceInput">🎙️</button><input id="chatText" placeholder="Ask your tea farming question..." /><button type="submit">➤</button></form>
+      </section>
+
+      <!-- EXPERT -->
+      <section class="screen" data-screen="expert">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Expert Support</h2><button class="icon-btn" id="expertHistory">🕘</button></header>
+        <div class="screen-scroll">
+          <article class="expert-profile card">
+            <span class="expert-avatar">👩‍🌾</span><div class="grow"><b>Agriculture Specialist</b><small><span class="live-dot"></span> Available today</small><span>Usually replies within 24 hours</span></div><button class="btn tiny soft" id="bookCall">Book call</button>
+          </article>
+          <form class="form active card" id="expertForm">
+            <label>Farm<select><option>Sunsari Tea Farm</option><option>Panchthar Garden</option><option>Ilam Organic Farm</option></select></label>
+            <label>Topic<select><option>Disease diagnosis</option><option>Pest control</option><option>Soil and nutrition</option><option>Organic farming</option><option>Weather damage</option></select></label>
+            <label>Describe the problem<textarea id="expertText" required placeholder="Explain symptoms, when they started and how quickly they are spreading..."></textarea></label>
+            <label class="file-drop"><input type="file" id="expertFile" accept="image/*" hidden /><span>＋</span><b>Add leaf or field photos</b><small>JPG or PNG</small></label>
+            <button class="btn primary full" type="submit">Send Expert Request</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- COMMUNITY -->
+      <section class="screen" data-screen="community">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Farmer Community</h2><button class="icon-btn" id="openNewPost">＋</button></header>
+        <div class="screen-scroll">
+          <div class="community-stories">
+            <button><span>＋</span><small>Your story</small></button>
+            <button><span>👨‍🌾</span><small>Ilam Group</small></button>
+            <button><span>👩‍🌾</span><small>Organic Tips</small></button>
+            <button><span>🌱</span><small>Young Farmers</small></button>
+          </div>
+          <div id="communityFeed"></div>
+        </div>
+      </section>
+
+      <!-- MARKETPLACE -->
+      <section class="screen" data-screen="marketplace">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Farmer Marketplace</h2><button class="icon-btn cart-btn" id="openCart">🛒<span id="cartCount">0</span></button></header>
+        <div class="screen-scroll">
+          <div class="search-box"><span>⌕</span><input id="productSearch" placeholder="Search tools, compost or services" /></div>
+          <div class="chip-row"><button class="active">All</button><button>Organic</button><button>Tools</button><button>Services</button></div>
+          <div class="product-grid" id="productGrid"></div>
+        </div>
+      </section>
+
+      <!-- LEARNING -->
+      <section class="screen" data-screen="learning">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Learning Centre</h2><button class="icon-btn" id="learningDownloads">⇩</button></header>
+        <div class="screen-scroll">
+          <article class="learning-progress">
+            <div><span class="eyebrow light">YOUR PROGRESS</span><h2>4 of 12 lessons completed</h2><div class="progress light-progress"><i style="width:33%"></i></div></div><span>🎓</span>
+          </article>
+          <div class="section-head"><h3>Categories</h3><button class="link-btn">View all</button></div>
+          <div class="learning-grid">
+            <button data-lesson="Common Tea Diseases" class="yellow"><span>🍃</span><b>Common Diseases</b><small>6 lessons</small></button>
+            <button data-lesson="Pests and Insects" class="purple"><span>🪲</span><b>Pests & Insects</b><small>5 lessons</small></button>
+            <button data-lesson="Organic Farming" class="tan"><span>🐄</span><b>Organic Farming</b><small>8 lessons</small></button>
+            <button data-lesson="Soil and Nutrition" class="mint"><span>🧪</span><b>Soil & Nutrition</b><small>7 lessons</small></button>
+            <button data-lesson="Pruning Guide" class="blue"><span>✂️</span><b>Pruning Guide</b><small>4 lessons</small></button>
+            <button data-lesson="Weather Safety" class="pink"><span>🌧️</span><b>Weather Safety</b><small>5 lessons</small></button>
+          </div>
+          <div class="section-head"><h3>Continue learning</h3></div>
+          <article class="course-card">
+            <div class="course-thumb">▶️</div><div class="grow"><b>How to inspect tea leaves</b><small>Video · 8 minutes</small><div class="progress"><i style="width:62%"></i></div></div><button>›</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- ANALYTICS -->
+      <section class="screen" data-screen="analytics">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Farm Analytics</h2><button class="icon-btn" id="exportAnalytics">⇩</button></header>
+        <div class="screen-scroll">
+          <div class="analytics-filter"><select><option>All farms</option><option>Sunsari Tea Farm</option><option>Panchthar Garden</option></select><select><option>Last 30 days</option><option>Last 7 days</option><option>Last 6 months</option></select></div>
+          <div class="metric-row analytics-metrics">
+            <article><span>Health score</span><b class="healthy-text">86%</b><small>↑ 4%</small></article>
+            <article><span>Disease cases</span><b>7</b><small>↓ 2 cases</small></article>
+            <article><span>Tasks done</span><b>92%</b><small>↑ 8%</small></article>
+          </div>
+          <article class="card"><div class="section-head compact"><h3>Disease trend</h3><span class="status-pill healthy">Improving</span></div><canvas id="analyticsChart" width="360" height="190"></canvas></article>
+          <article class="card"><h3>Most detected conditions</h3><div class="bar-list"><div><span>Brown Blight</span><i><b style="width:68%"></b></i><em>12</em></div><div><span>Red Leaf Spot</span><i><b style="width:43%"></b></i><em>7</em></div><div><span>Healthy</span><i><b style="width:82%"></b></i><em>15</em></div><div><span>Red Spider</span><i><b style="width:25%"></b></i><em>4</em></div></div></article>
+        </div>
+      </section>
+
+      <!-- NOTIFICATIONS -->
+      <section class="screen" data-screen="notifications">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Notifications</h2><button class="icon-btn" id="markAllRead">✓</button></header>
+        <div class="screen-scroll" id="notificationList"></div>
+      </section>
+
+      <!-- PROFILE -->
+      <section class="screen" data-screen="profile">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Profile</h2><button class="icon-btn" data-go="settings">⚙</button></header>
+        <div class="screen-scroll">
+          <article class="profile-hero">
+            <div class="profile-avatar">DK</div>
+            <div><h2>Darsan Khanal</h2><p>Tea Farm Manager</p><span>📍 London / Nepal</span></div>
+            <button class="btn tiny white" id="editProfile">Edit</button>
+          </article>
+          <div class="profile-stats"><span><b>3</b><small>Farms</small></span><span><b id="profileScanCount">24</b><small>Scans</small></span><span><b>8</b><small>Lessons</small></span></div>
+          <div class="menu-list">
+            <button data-go="history"><span>🕘</span><div><b>Scan History</b><small>View saved diagnosis</small></div><i>›</i></button>
+            <button data-go="community"><span>👥</span><div><b>Farmer Community</b><small>Connect and share</small></div><i>›</i></button>
+            <button data-go="expert"><span>👩‍🌾</span><div><b>Expert Requests</b><small>View consultations</small></div><i>›</i></button>
+            <button data-go="settings"><span>⚙️</span><div><b>Settings</b><small>Language, privacy and theme</small></div><i>›</i></button>
+            <button id="emergencyHelp"><span>🆘</span><div><b>Emergency Report</b><small>Flood, pest outbreak or crop damage</small></div><i>›</i></button>
+          </div>
+          <button class="btn danger-outline full" id="logoutBtn">Log out</button>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="screen" data-screen="settings">
+        <header class="app-header"><button class="icon-btn" data-back>←</button><h2>Settings</h2><span></span></header>
+        <div class="screen-scroll">
+          <div class="settings-group"><h3>App preferences</h3>
+            <button id="languageSetting"><span>🌐</span><div><b>Language</b><small id="languageValue">English</small></div><i>›</i></button>
+            <label class="setting-toggle"><span>🌙</span><div><b>Dark mode</b><small>Use dark colours</small></div><input type="checkbox" id="darkModeToggle" /><i></i></label>
+            <label class="setting-toggle"><span>🔊</span><div><b>Nepali voice guidance</b><small>Read results aloud</small></div><input type="checkbox" checked /><i></i></label>
+            <label class="setting-toggle"><span>📴</span><div><b>Offline mode</b><small>Save essential data on device</small></div><input type="checkbox" checked /><i></i></label>
+          </div>
+          <div class="settings-group"><h3>Notifications</h3>
+            <label class="setting-toggle"><span>🌧️</span><div><b>Weather alerts</b><small>Rain, frost and heat warnings</small></div><input type="checkbox" checked /><i></i></label>
+            <label class="setting-toggle"><span>🦠</span><div><b>Disease alerts</b><small>Regional outbreak warnings</small></div><input type="checkbox" checked /><i></i></label>
+            <label class="setting-toggle"><span>📅</span><div><b>Task reminders</b><small>Farm work reminders</small></div><input type="checkbox" checked /><i></i></label>
+          </div>
+          <div class="settings-group"><h3>Privacy and support</h3>
+            <button><span>🔐</span><div><b>Privacy & permissions</b><small>Camera, location and data</small></div><i>›</i></button>
+            <button><span>⬇️</span><div><b>Download my data</b><small>Export saved records</small></div><i>›</i></button>
+            <button id="aboutApp"><span>ℹ️</span><div><b>About Chiya Sathi AI</b><small>Version 2.0 prototype</small></div><i>›</i></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MORE MENU -->
+      <div class="sheet-backdrop" id="sheetBackdrop"></div>
+      <aside class="more-sheet" id="moreSheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-head"><h3>More Features</h3><button id="closeMore">×</button></div>
+        <div class="more-grid">
+          <button data-go="weather"><span>🌤️</span><b>Weather</b></button>
+          <button data-go="tasks"><span>📅</span><b>Tasks</b></button>
+          <button data-go="sensors"><span>📡</span><b>Sensors</b></button>
+          <button data-go="analytics"><span>📊</span><b>Analytics</b></button>
+          <button data-go="community"><span>👥</span><b>Community</b></button>
+          <button data-go="marketplace"><span>🛒</span><b>Marketplace</b></button>
+          <button data-go="expert"><span>👩‍🌾</span><b>Expert</b></button>
+          <button data-go="settings"><span>⚙️</span><b>Settings</b></button>
+        </div>
+      </aside>
+
+      <!-- BOTTOM NAV -->
+      <nav class="bottom-nav" id="bottomNav">
+        <button data-nav="home"><span>⌂</span><small>Home</small></button>
+        <button data-nav="farms"><span>♧</span><small>Farms</small></button>
+        <button class="scan-nav" data-nav="scan"><span>📷</span></button>
+        <button data-nav="learning"><span>▣</span><small>Learn</small></button>
+        <button id="moreButton"><span>☰</span><small>More</small></button>
+      </nav>
+
+      <!-- MODAL + TOAST -->
+      <div class="modal-backdrop" id="modalBackdrop">
+        <div class="modal-card" id="modalCard">
+          <button class="modal-close" id="modalClose">×</button>
+          <div id="modalBody"></div>
+        </div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

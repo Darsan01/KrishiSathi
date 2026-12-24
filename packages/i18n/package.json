@@ -1,0 +1,1 @@
+{"exports":{".":"./src/index.ts","./src/*.json":"./src/*.json"},"main":"src/index.ts","name":"@chiya/i18n","private":true,"scripts":{"check":"node scripts/check-i18n.mjs"},"types":"src/index.ts","version":"0.1.0"}

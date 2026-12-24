@@ -1,0 +1,23 @@
+{
+  "crop": "coffee",
+  "scientific_name": "Coffea arabica (assumed; confirm variety)",
+  "profile_status": "sourced_initial_needs_expert_review",
+  "version": "0.1.0",
+  "applicability": "Preliminary comparison profile for Nepal mid-hills. Confirm variety and thresholds with the National Tea and Coffee Development Board / NARC before advisory use.",
+  "parameters": {
+    "soil_ph": {"min": 6.0, "max": 6.5, "unit": "pH", "weight": 0.30,
+      "source": "Nepal organic coffee farming feasibility survey form (coffeenepal.org.np): soil pH 6-6.5."},
+    "annual_rainfall_mm": {"min": 1500, "max": 2000, "unit": "mm/year", "weight": 0.25,
+      "source": "Nepal organic coffee feasibility survey: annual rainfall 1500-2000 mm."},
+    "elevation_m": {"min": 800, "max": 1600, "best": [900, 1100], "unit": "m", "weight": 0.25,
+      "source": "Nepal organic coffee feasibility survey: altitude 800-1600 m, best 900-1100 m."},
+    "mean_annual_temperature_c": {"min": 15, "max": 24, "unit": "degC", "weight": 0.20,
+      "source": "Nepal organic coffee feasibility survey: annual temperature 15-24 C."}
+  },
+  "weights_note": "Experimental weights, not expert-approved. Record profile version with every assessment.",
+  "missing_data_policy": "Fewer than 3 assessed parameters returns insufficient_data.",
+  "sources": [
+    {"title": "Survey Form for Organic Coffee Farming (feasibility checklist)", "publisher": "Coffee Nepal", "url": "https://coffeenepal.org.np/wp-content/uploads/2026/02/Coffee-Farming-feasibility-Survey-Form.pdf"},
+    {"title": "National Tea and Coffee Development Board Nepal", "publisher": "Government of Nepal", "url": "https://www.teacoffee.gov.np/"}
+  ]
+}

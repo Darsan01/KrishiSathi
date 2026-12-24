@@ -1,0 +1,26 @@
+# Chiya Sathi — Mosquitto ACL example (production)
+# ==================================================
+# Copy to `acl` beside mosquitto.conf and enable acl_file there.
+# One block PER DEVICE, generated at provisioning time by the platform —
+# a device may publish only its own telemetry/status and subscribe only
+# to its own commands. Replace the UUIDs with the registered farm/plot/
+# device IDs and the username with that device's MQTT username.
+# Never commit the real acl/passwd files with production credentials.
+
+# --- Example physical/simulated device ---------------------------------------
+user device_00000000-0000-0000-0000-000000000000
+topic write farms/11111111-1111-1111-1111-111111111111/plots/22222222-2222-2222-2222-222222222222/devices/00000000-0000-0000-0000-000000000000/telemetry
+topic write farms/11111111-1111-1111-1111-111111111111/plots/22222222-2222-2222-2222-222222222222/devices/00000000-0000-0000-0000-000000000000/status
+topic read  farms/11111111-1111-1111-1111-111111111111/plots/22222222-2222-2222-2222-222222222222/devices/00000000-0000-0000-0000-000000000000/commands
+
+# --- Ingestion service account (backend only, never a frontend) --------------
+# Subscribes to all device telemetry/status, publishes commands. Its
+# credential lives in backend environment/secrets manager only.
+user chiya_ingestion
+topic read  farms/+/plots/+/devices/+/telemetry
+topic read  farms/+/plots/+/devices/+/status
+topic write farms/+/plots/+/devices/+/commands
+
+# Pattern alternative (Mosquitto %u/%c substitution) if usernames encode the
+# device id — prefer the explicit per-device blocks above for auditability:
+# pattern write farms/+/plots/+/devices/%u/telemetry

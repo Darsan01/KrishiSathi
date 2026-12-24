@@ -1,0 +1,24 @@
+{
+  "name": "KrishiSathi",
+  "short_name": "KrishiSathi",
+  "description": "Smart tea farming for Nepal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eaf6ec",
+  "theme_color": "#238b43",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "/",
+  "lang": "en",
+  "scope": "/",
+  "categories": [
+    "productivity",
+    "utilities"
+  ]
+}

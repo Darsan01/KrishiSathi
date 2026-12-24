@@ -1,0 +1,9 @@
+{
+  "name": "Chiya Sathi AI Pro",
+  "short_name": "Chiya Sathi",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#238b43",
+  "description": "Clickable smart tea farming frontend prototype"
+}

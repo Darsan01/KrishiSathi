@@ -1,0 +1,62 @@
+// Chiya Sathi ESP32 node configuration — TEMPLATE ONLY.
+// Copy this file to config.h (same folder), fill in your own values, and
+// NEVER commit config.h to git. It contains per-device secrets.
+//
+// Provisioning: register the device in the Chiya Sathi platform first
+// (farm -> plot -> add device). The platform shows the device secret once;
+// paste it below as MQTT_PASSWORD. Each physical device must have its OWN
+// credential — never share one credential across devices.
+#pragma once
+
+// ---- Wi-Fi (site network) -------------------------------------------------
+#define WIFI_SSID       "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD   "YOUR_WIFI_PASSWORD"
+
+// ---- MQTT broker ----------------------------------------------------------
+// Production: TLS on port 8883 with a real CA certificate (see README).
+// Local development only: you may point this at a Mosquitto instance on your
+// laptop (e.g. "192.168.1.10", port 1883) and set MQTT_USE_TLS to 0.
+// Never expose a plaintext broker to the internet.
+#define MQTT_HOST       "mqtt.example.com"
+#define MQTT_PORT       8883
+#define MQTT_USE_TLS    1
+// Paste the broker CA certificate (PEM) between the markers for TLS.
+// For a public CA-signed broker certificate, use the issuing CA root.
+// Leave empty ONLY for local plaintext development (MQTT_USE_TLS 0).
+static const char MQTT_CA_CERT[] = R"EOF(
+-----BEGIN CERTIFICATE-----
+PASTE_CA_CERTIFICATE_HERE
+-----END CERTIFICATE-----
+)EOF";
+
+// ---- Device identity (from platform registration) -------------------------
+#define FARM_ID         "00000000-0000-0000-0000-000000000000"
+#define PLOT_ID         "00000000-0000-0000-0000-000000000000"
+#define DEVICE_ID       "00000000-0000-0000-0000-000000000000"
+#define MQTT_USERNAME   "device_00000000-0000-0000-0000-000000000000"
+#define MQTT_PASSWORD   "PASTE_ONE_TIME_DEVICE_SECRET_HERE"
+
+// ---- Pins (ESP32 DevKit / ESP32-S3; ADC1 only — ADC2 conflicts with Wi-Fi)
+#define PIN_SOIL_MOISTURE_ADC  34   // capacitive moisture sensor analog out
+#define PIN_DS18B20            4    // 1-Wire data, 4.7k pull-up to 3.3V
+#define PIN_I2C_SDA            21   // SHT31 (and BH1750 light, optional)
+#define PIN_I2C_SCL            22
+#define PIN_LEAF_WETNESS_ADC   35   // optional, TODO driver
+#define PIN_RAIN_GAUGE         27   // optional tipping bucket, TODO driver
+#define PIN_RS485_RX           16   // optional MAX485, TODO Modbus driver
+#define PIN_RS485_TX           17
+#define PIN_RS485_DE_RE        5
+
+// ---- Capacitive soil-moisture calibration ---------------------------------
+// Measure YOUR sensor in YOUR soil: raw ADC in dry air / dry soil, and raw
+// ADC in saturated soil. Capacitive sensors read HIGHER when dry.
+// An uncalibrated percentage is a relative index, NOT volumetric water
+// content. Re-calibrate per soil type and record it in the platform.
+#define MOISTURE_ADC_DRY   3200
+#define MOISTURE_ADC_WET   1400
+
+// ---- Behaviour -------------------------------------------------------------
+#define TELEMETRY_INTERVAL_S   900    // 15 minutes
+#define HEARTBEAT_INTERVAL_S   300    // 5 minutes
+#define FIRMWARE_VERSION       "0.1.0"
+#define CALIBRATION_VERSION    "uncalibrated-0"

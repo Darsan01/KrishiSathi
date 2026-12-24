@@ -1,0 +1,7 @@
+true\predicted,algal_spot,brown_blight,gray_blight,healthy,helopeltis,red_spot
+algal_spot,149,0,0,0,0,1
+brown_blight,0,122,8,0,0,0
+gray_blight,1,12,134,2,1,0
+healthy,0,0,0,146,3,1
+helopeltis,0,0,2,3,145,0
+red_spot,0,0,1,2,0,147

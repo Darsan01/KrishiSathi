@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "KrishiSathi",
+    "slug": "chiya-sathi",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "chiyasathi",
+    "userInterfaceStyle": "automatic",
+    "splash": { "backgroundColor": "#238b43" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "np.chiyasathi.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "KrishiSathi uses the camera so you can photograph a tea leaf for disease screening.",
+        "NSPhotoLibraryUsageDescription": "KrishiSathi uses your photo library so you can choose a tea leaf photo for disease screening.",
+        "NSLocationWhenInUseUsageDescription": "KrishiSathi uses your location only when you tap to save farm coordinates."
+      }
+    },
+    "android": {
+      "package": "np.chiyasathi.app",
+      "adaptiveIcon": { "backgroundColor": "#238b43" },
+      "permissions": ["CAMERA", "READ_MEDIA_IMAGES", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "KrishiSathi uses your photo library so you can choose a tea leaf photo for disease screening.",
+          "cameraPermission": "KrishiSathi uses the camera so you can photograph a tea leaf for disease screening."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "KrishiSathi uses your location only when you tap to save farm coordinates."
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

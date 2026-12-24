@@ -1,0 +1,1 @@
+{"dependencies":{"@chiya/i18n":"*","@chiya/shared-types":"*"},"exports":{".":"./src/client.ts"},"main":"src/client.ts","name":"@chiya/api-client","private":true,"types":"src/client.ts","version":"0.1.0"}

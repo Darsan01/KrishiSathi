@@ -1,0 +1,17 @@
+{
+  "profile_status": "needs_verification",
+  "version": "0.1.0",
+  "policy": "These crops are listed for the comparison architecture only. No thresholds are invented here: until authoritative, Nepal-applicable requirements are sourced and expert-reviewed, the suitability engine must return insufficient_data for them, listing the missing verified profile as the reason.",
+  "crops": [
+    {"crop": "cardamom", "status": "needs_verification", "parameters": {},
+     "research_needed": "Authoritative soil/climate requirements for large cardamom in eastern Nepal hills (NARC / spice research), shade and moisture requirements, variety differences."},
+    {"crop": "ginger", "status": "needs_verification", "parameters": {},
+     "research_needed": "Soil texture/drainage and disease (rhizome rot) constraints, rainfall/temperature ranges from NARC or peer-reviewed sources."},
+    {"crop": "maize", "status": "needs_verification", "parameters": {},
+     "research_needed": "Nepal hill/Terai maize soil and climate requirements, variety and season differences, from NARC/FAO sources."},
+    {"crop": "rice", "status": "needs_verification", "parameters": {},
+     "research_needed": "Paddy water regime, soil and temperature requirements by ecosystem (Terai vs hill), from NARC/FAO/IRRI sources."},
+    {"crop": "vegetables", "status": "needs_verification", "parameters": {},
+     "research_needed": "Too broad as one profile: split by specific vegetable (e.g. tomato, cauliflower, leafy greens) with sourced requirements each."}
+  ]
+}

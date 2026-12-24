@@ -1,0 +1,135 @@
+{
+  "accuracy": 0.958,
+  "samples": 880,
+  "per_class": {
+    "algal_spot": {
+      "precision": 0.9933,
+      "recall": 0.9933,
+      "f1": 0.9933,
+      "support": 150
+    },
+    "brown_blight": {
+      "precision": 0.9104,
+      "recall": 0.9385,
+      "f1": 0.9242,
+      "support": 130
+    },
+    "gray_blight": {
+      "precision": 0.9241,
+      "recall": 0.8933,
+      "f1": 0.9085,
+      "support": 150
+    },
+    "healthy": {
+      "precision": 0.9542,
+      "recall": 0.9733,
+      "f1": 0.9637,
+      "support": 150
+    },
+    "helopeltis": {
+      "precision": 0.9732,
+      "recall": 0.9667,
+      "f1": 0.9699,
+      "support": 150
+    },
+    "red_spot": {
+      "precision": 0.9866,
+      "recall": 0.98,
+      "f1": 0.9833,
+      "support": 150
+    }
+  },
+  "macro_average": {
+    "precision": 0.957,
+    "recall": 0.9575,
+    "f1": 0.9571
+  },
+  "confusion_matrix": {
+    "algal_spot": {
+      "algal_spot": 149,
+      "brown_blight": 0,
+      "gray_blight": 0,
+      "healthy": 0,
+      "helopeltis": 0,
+      "red_spot": 1
+    },
+    "brown_blight": {
+      "algal_spot": 0,
+      "brown_blight": 122,
+      "gray_blight": 8,
+      "healthy": 0,
+      "helopeltis": 0,
+      "red_spot": 0
+    },
+    "gray_blight": {
+      "algal_spot": 1,
+      "brown_blight": 12,
+      "gray_blight": 134,
+      "healthy": 2,
+      "helopeltis": 1,
+      "red_spot": 0
+    },
+    "healthy": {
+      "algal_spot": 0,
+      "brown_blight": 0,
+      "gray_blight": 0,
+      "healthy": 146,
+      "helopeltis": 3,
+      "red_spot": 1
+    },
+    "helopeltis": {
+      "algal_spot": 0,
+      "brown_blight": 0,
+      "gray_blight": 2,
+      "healthy": 3,
+      "helopeltis": 145,
+      "red_spot": 0
+    },
+    "red_spot": {
+      "algal_spot": 0,
+      "brown_blight": 0,
+      "gray_blight": 1,
+      "healthy": 2,
+      "helopeltis": 0,
+      "red_spot": 147
+    }
+  },
+  "labels": [
+    "algal_spot",
+    "brown_blight",
+    "gray_blight",
+    "healthy",
+    "helopeltis",
+    "red_spot"
+  ],
+  "architecture": "mobilenet_v3_small (frozen ImageNet backbone + logistic-regression head)",
+  "model_version": "0.1.0-experimental",
+  "seed": 42,
+  "image_size": 224,
+  "dataset_source": "Project-AgML/tea_leaf_disease_classification (Hugging Face mirror of Kaggle saikatdatta1994/tea-leaf-disease), CC BY-NC 4.0, 5867 images, downloaded 2026-12-23, parquet sha256 ad72b6e9a2abfb9f157000e3c377162b2a7525e5788d1f57fde066ce627975ba",
+  "dataset_counts": {
+    "algal_spot": 1000,
+    "brown_blight": 867,
+    "gray_blight": 1000,
+    "healthy": 1000,
+    "helopeltis": 1000,
+    "red_spot": 1000
+  },
+  "split": {
+    "train": 4107,
+    "val": 880,
+    "test": 880
+  },
+  "validation_accuracy": 0.9568,
+  "training_seconds": 179.4,
+  "test_inference_seconds": 0.001,
+  "device": "cpu",
+  "limitations": [
+    "Experimental screening model; not validated on Nepal field photographs.",
+    "Screening only - not a definitive diagnosis; low-confidence results require expert review.",
+    "Classes are limited to the training dataset labels; diseases outside it (e.g. blister blight) cannot be detected.",
+    "Random image-level split: source dataset has exactly 1000 images in most classes, suggesting augmentation; near-duplicate augmented copies may leak across splits, so test accuracy is likely optimistic versus truly unseen field photos."
+  ],
+  "model_size_bytes": 6228461,
+  "mendeley_attempt": "Mendeley 3x42rbj8yv.1 archive is 3.56GB (over cap); rrff4vb35m.2 compressed archive 47.7MB but file download returned Cloudflare 403. Trained instead on the Hugging Face Project-AgML mirror above."
+}
