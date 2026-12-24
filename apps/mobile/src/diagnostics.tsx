@@ -26,7 +26,7 @@ export function ConnectionDiagnostics() {
         )
       ) : null}
       <ChipRow>
-        <Chip label={API_CONFIG.valid ? t("common.connected") : t("common.api_not_configured")} tone={API_CONFIG.valid ? "primary" : "danger"} />
+        <Chip label={result?.ok ? t("common.connected") : API_CONFIG.url} tone={result?.ok ? "primary" : "danger"} />
       </ChipRow>
       <SoftButton label={busy ? t("common.loading") : t("settings.test_connection")} onPress={run} />
     </Card>
