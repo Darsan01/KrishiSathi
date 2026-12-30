@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
-import type { TextInput } from "react-native";
+import { TextInput } from "react-native";
 import { Body, Card, Chip, ChipRow, ErrorBox, Field, Notice, PrimaryButton, Screen, SoftButton } from "../src/components";
 import { authErrorKey, useApp } from "../src/context";
 import { ConnectionDiagnostics } from "../src/diagnostics";
@@ -15,8 +15,8 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const passwordRef = useRef<TextInput>(null);
-  const totpRef = useRef<TextInput>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const totpRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   async function submit() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t("common.invalid_email")); return; }

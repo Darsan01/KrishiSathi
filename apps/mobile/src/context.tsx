@@ -27,6 +27,22 @@ import Constants from "expo-constants";
 const TOKEN_KEY = "chiya.accessToken";
 const REFRESH_KEY = "chiya.refreshToken";
 
+function getSessionValue(key: string) {
+  return Platform.OS === "web" ? AsyncStorage.getItem(key) : SecureStore.getItemAsync(key);
+}
+
+function setSessionValue(key: string, value: string) {
+  return Platform.OS === "web"
+    ? AsyncStorage.setItem(key, value)
+    : SecureStore.setItemAsync(key, value);
+}
+
+function removeSessionValue(key: string) {
+  return Platform.OS === "web"
+    ? AsyncStorage.removeItem(key)
+    : SecureStore.deleteItemAsync(key);
+}
+
 /**
  * API base URL. On a physical phone "localhost" is the phone itself, so
  * EXPO_PUBLIC_API_URL must use the laptop's LAN IP (see .env.example).
@@ -145,7 +161,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const [savedLocale, savedDark, token] = await Promise.all([
           AsyncStorage.getItem(LOCALE_KEY),
           AsyncStorage.getItem(DARK_KEY),
-          SecureStore.getItemAsync(TOKEN_KEY),
+          getSessionValue(TOKEN_KEY),
         ]);
         if (isLocale(savedLocale)) setLocaleState(savedLocale);
         setDarkState(savedDark === "1");
@@ -158,7 +174,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           } catch {
             // Access token expired: try refresh-token rotation once.
             try {
-              const refresh = await SecureStore.getItemAsync(REFRESH_KEY);
+              const refresh = await getSessionValue(REFRESH_KEY);
               if (!refresh) throw new Error("no_refresh");
               const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
@@ -167,13 +183,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               if (!res.ok) throw new Error("refresh_failed");
               const data = await res.json();
               tokenRef.current = data.access_token;
-              await SecureStore.setItemAsync(TOKEN_KEY, data.access_token);
-              if (data.refresh_token) await SecureStore.setItemAsync(REFRESH_KEY, data.refresh_token);
+              await setSessionValue(TOKEN_KEY, data.access_token);
+              if (data.refresh_token) await setSessionValue(REFRESH_KEY, data.refresh_token);
               const me = await api.me(); setUser(me);
             } catch {
               tokenRef.current = null;
-              await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
-              await SecureStore.deleteItemAsync(REFRESH_KEY).catch(() => undefined);
+              await removeSessionValue(TOKEN_KEY).catch(() => undefined);
+              await removeSessionValue(REFRESH_KEY).catch(() => undefined);
             }
           }
         }
@@ -203,8 +219,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const storeSession = useCallback(async (access: string, refresh: string, nextUser: User) => {
     tokenRef.current = access;
-    await SecureStore.setItemAsync(TOKEN_KEY, access);
-    await SecureStore.setItemAsync(REFRESH_KEY, refresh);
+    await setSessionValue(TOKEN_KEY, access);
+    await setSessionValue(REFRESH_KEY, refresh);
     setUser(nextUser);
     if (isLocale(nextUser.language)) setLocaleState(nextUser.language);
   }, []);
@@ -235,8 +251,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     tokenRef.current = null;
     setUser(null);
-    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
-    await SecureStore.deleteItemAsync(REFRESH_KEY).catch(() => undefined);
+    await removeSessionValue(TOKEN_KEY).catch(() => undefined);
+    await removeSessionValue(REFRESH_KEY).catch(() => undefined);
   }, []);
 
   const apiFetch = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {

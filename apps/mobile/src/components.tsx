@@ -12,6 +12,7 @@ import {
   View,
   type TextInputProps,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp } from "./context";
 
 /** Shared mobile UI primitives. All visible text comes from t() at call sites. */
@@ -29,24 +30,26 @@ export function Screen({
 }) {
   const { theme } = useApp();
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.surface2 }}
-      contentContainerStyle={styles.screenContent}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={
-        onRefresh ? (
-          <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
-        ) : undefined
-      }
-    >
-      <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
-        {title}
-      </Text>
-      {children}
-    </ScrollView>
-    </KeyboardAvoidingView>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: theme.surface2 }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          style={{ flex: 1, backgroundColor: theme.surface2 }}
+          contentContainerStyle={styles.screenContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
+            ) : undefined
+          }
+        >
+          <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+            {title}
+          </Text>
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -66,7 +69,7 @@ export function Card({ children }: { children: React.ReactNode }) {
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
   const { theme } = useApp();
-  return <Text style={[styles.section, { color: theme.text }]}>{children}</Text>;
+  return <Text style={[styles.section, { color: theme.text }]} accessibilityRole="header">{children}</Text>;
 }
 
 export function Body({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
@@ -130,7 +133,7 @@ export function SoftButton({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-export const Field = React.forwardRef<TextInput, TextInputProps & { label: string; error?: string }>(
+export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { label: string; error?: string }>(
 function Field({ label, error, ...props }, ref) {
   const { theme } = useApp();
   return (
@@ -249,11 +252,20 @@ export function Notice({ message }: { message: string }) {
 }
 
 const styles = StyleSheet.create({
-  screenContent: { padding: 16, paddingBottom: 40, gap: 12 },
+  screenContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 14 },
   title: { fontSize: 24, fontWeight: "800", marginBottom: 4 },
   section: { fontSize: 17, fontWeight: "700", marginTop: 8 },
   body: { fontSize: 15, lineHeight: 21 },
-  card: { borderWidth: 1, padding: 16, gap: 10 },
+  card: {
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+    shadowColor: "#142018",
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
   button: {
     minHeight: 48, // large touch target
     alignItems: "center",
@@ -266,9 +278,9 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "600" },
   input: { borderWidth: 1, minHeight: 48, paddingHorizontal: 12, fontSize: 15 },
   errorText: { fontSize: 13 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7 },
+  chip: { paddingHorizontal: 14, paddingVertical: 10 },
   chipText: { fontSize: 13, fontWeight: "600" },
-  chipTouch: { minHeight: 40, justifyContent: "center" },
+  chipTouch: { minHeight: 48, justifyContent: "center" },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   center: { alignItems: "center", justifyContent: "center", padding: 32, gap: 12 },
 });

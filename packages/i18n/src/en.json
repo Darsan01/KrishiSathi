@@ -32,6 +32,7 @@
   "auth.forgot": "Forgot password?",
   "dashboard.welcome": "Namaste",
   "dashboard.overview": "Farm overview",
+  "dashboard.role_snapshot": "Your role snapshot",
   "dashboard.quick_tools": "Quick tools",
   "dashboard.recent_diagnosis": "Recent diagnosis",
   "dashboard.today_tasks": "Today's tasks",

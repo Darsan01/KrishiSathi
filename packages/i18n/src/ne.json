@@ -32,6 +32,7 @@
   "auth.forgot": "पासवर्ड बिर्सनुभयो?",
   "dashboard.welcome": "नमस्ते",
   "dashboard.overview": "बगानको अवलोकन",
+  "dashboard.role_snapshot": "तपाईंको भूमिका सारांश",
   "dashboard.quick_tools": "छिटो उपकरणहरू",
   "dashboard.recent_diagnosis": "हालको निदान",
   "dashboard.today_tasks": "आजका कार्यहरू",
