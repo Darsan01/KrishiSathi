@@ -5,7 +5,7 @@
     "@chiya/i18n": "*",
     "@chiya/shared-types": "*",
     "@chiya/shared-validation": "*",
-    "next": "14.2.35",
+    "next": "16.5.3",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
